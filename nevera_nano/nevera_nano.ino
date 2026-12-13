@@ -2,9 +2,9 @@
 // Escrito el 13/12/2026 a partir de nevera_control v0.2 (Uno + LCD Keypad). SIN PROBAR todavia en la nevera.
 //
 // CABLEADO (Nano)
-//   D2  compresor+ventilador (IC04 patilla 2)     D8  Nokia DC        A0  luz de fondo de la Nokia
+//   D2  compresor+ventilador (IC04 patilla 2)     D8  Nokia CE        A0  luz de fondo de la Nokia
 //   D3  resistencia desescarche (IC04 patilla 3)  D9  Nokia RST       A1  NTC congelador  (5k a +5 V)
-//   D4  motor compuerta (IC04 patilla 1)          D10 Nokia CE        A2  NTC evaporador  (5k a +5 V)
+//   D4  motor compuerta (IC04 patilla 1)          D10 Nokia DC        A2  NTC evaporador  (5k a +5 V)
 //   D5  luz interior (base de Q702)               D11 Nokia DIN       A3  NTC nevera      (5k a +5 V)
 //   D6  zumbador                                  D13 Nokia CLK       A4  reed de la compuerta (a masa)
 //   D7  boton (a masa)                                                A5  interruptor de puerta (a masa, cierra al abrir)
@@ -42,7 +42,7 @@
 #include <SPI.h>
 #include <EEPROM.h>
 #include <avr/wdt.h>
-#include <PCD8544_SPI.h>
+#include "PCD8544_SPI.h"                   // copia local de la libreria, con DC en D10 y CE en D8
 
 PCD8544_SPI_FB lcd;
 

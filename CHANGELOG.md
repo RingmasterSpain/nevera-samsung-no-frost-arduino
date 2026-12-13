@@ -33,6 +33,8 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 - Un mensaje por cada fallo (13): tres sondas, compuerta/reed, congelador por encima de −10 °C, nevera por encima de 10 °C dos horas, resistencia de desescarche, desescarche largo, compresor que no enfría, posible hielo, rendimiento bajo, puerta abierta y botón atascado.
 - Con varios fallos a la vez, la última línea los alterna en negativo y la página FALLOS los lista. Dos pitidos cortos al aparecer uno nuevo; cada cambio se anota por el puerto serie.
 - La EEPROM cambia de formato (se reinicia al cargar esta versión).
+- Pines de la pantalla según el cableado real: CE en D8 y DC en D10. La librería PCD8544_SPI va copiada en la carpeta del sketch con ese cambio.
+- Cargada en el Nano (COM8, bootloader antiguo) el 13/12 por la noche.
 
 ### v1.2 — 13/12
 - Tabla 502AT del manual de servicio.
