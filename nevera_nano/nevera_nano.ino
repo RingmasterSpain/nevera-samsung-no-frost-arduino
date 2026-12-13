@@ -36,6 +36,7 @@
 //   Larga (1,5 s): con alarma, la borra. Si no: ajuste nevera -> ajuste congelador -> guardar. En ajuste, corta = cambiar.
 //   Sin tocar 5 s en ajuste: guarda y sale.   Muy larga (8 s): desescarche forzado.
 //
+// PUERTO SERIE: Z n prueba un sonido (1 corte de luz, 2 temperatura alta, 3 puerta, 4 fallo nuevo)
 // PUERTO SERIE: L vuelca el registro | ? muestra la configuracion | K n v  corrige la sonda n (0 cong, 1 evap, 2 nev)
 //               en v decimas de grado (ej. "K 2 -5" resta 0,5 C a la nevera).
 
@@ -847,6 +848,11 @@ void serieTarea() {
   char c = Serial.read();
   if (c == 'L' || c == 'l') vuelcaLog();
   else if (c == '?') configSerie();
+  else if (c == 'Z' || c == 'z') {              // prueba de sonidos: 1 corte de luz, 2 temperatura alta, 3 puerta, 4 fallo nuevo
+    long v = Serial.parseInt();
+    zRest = 0;
+    if (v == 1) bip(6, 100, 400); else if (v == 2) bip(3); else bip(2);
+  }
   else if (c == 'K' || c == 'k') {
     long i = Serial.parseInt(), v = Serial.parseInt();
     if (i >= 0 && i <= 2 && v >= -50 && v <= 50) {
