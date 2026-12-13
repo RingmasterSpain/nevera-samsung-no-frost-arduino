@@ -37,6 +37,8 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 - Luz de fondo: enciende con nivel alto (comprobado), patilla LED a A0 con 220 Ω.
 - Orden `Z n` por el puerto serie para probar los sonidos.
 - Alarma de corte de luz: el pitido se repite a las 1, 13, 37, 47, 53, 83, 97, 106, 126, 137 y 154 horas de volver la corriente, hasta anularla; la pantalla alterna el aviso con "Pulsac. larga para anular".
+- Puerta abierta: pita a los 4 minutos y después cada 5 hasta que se cierre.
+- Temperatura alta (congelador o nevera): pitido cada hora mientras dure, anulable con una pulsación larga.
 - Cargada en el Nano (COM8, bootloader antiguo) el 13/12 por la noche.
 
 ### v1.2 — 13/12

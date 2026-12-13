@@ -20,7 +20,8 @@
 //   Sondas     temperatura segun la tabla 502AT del manual de servicio.
 //   Alarmas    corte de luz largo (al encender, congelador mucho mas caliente que el ultimo dato guardado): pitido suave
 //              de 3 s y aviso fijo en pantalla una semana. El pitido se repite a la hora y luego a intervalos
-//              desiguales (ver CORTE_REPITE) hasta anularla con una pulsacion larga. Congelador por encima de -10 C media hora (sin contar desescarches). Puerta abierta 2 min.
+//              desiguales (ver CORTE_REPITE) hasta anularla con una pulsacion larga. Congelador por encima de -10 C media hora (sin contar desescarches) o nevera por encima de 10 C dos horas:
+//              pitido cada hora hasta anularlo con una pulsacion larga. Puerta abierta: pita a los 4 min y cada 5 min.
 //   Rendimiento guarda el % diario de compresor; cada 30 dias compara el mes con el anterior y avisa si sube un 25 %
 //              (o si pasa del 85 %). Al compararse mes a mes se adapta solo al verano y al invierno.
 //   Pantalla   la luz de fondo se enciende al abrir la puerta (o al pulsar el boton) y se apaga 30 s despues de cerrarla.
@@ -85,7 +86,7 @@ const float NEV_CAL = 10.0;                           // nevera por encima de es
 const unsigned int NEV_CAL_MIN = 120;
 const unsigned int POT_COMP_W = 110;                  // consumo medio con el compresor en marcha, en vatios
 const byte USO_TOPE = 85;                             // % de compresor que avisa siempre
-const unsigned long PUERTA_PITA = 120000UL, PUERTA_LUZ = 300000UL, LCD_LUZ_T = 30000UL;
+const unsigned long PUERTA_PITA = 240000UL, PUERTA_REPITE = 300000UL, PUERTA_LUZ = 300000UL, LCD_LUZ_T = 30000UL;   // pita a los 4 min y luego cada 5
 
 // ---- EEPROM ----
 const unsigned int MAGIC = 0x4E33;
@@ -132,7 +133,7 @@ float rIni = 0;
 // Alarmas, puerta, zumbador
 byte alNivel = 0, alHoras = 0;
 int8_t alTemp = 0;
-unsigned int altaMin = 0, minDesc = 1000;      // minDesc: minutos desde el ultimo desescarche
+unsigned int altaMin = 0, altaBip = 0, minDesc = 1000;      // minDesc: minutos desde el ultimo desescarche
 bool altaTemp = false, altaAck = false, avisoRend = false;
 bool puertaAb = false, puertaUlt = false;
 byte puertaCnt = 0;
@@ -168,7 +169,7 @@ const char E7[] PROGMEM = "Desesc. largo";     // el desescarche acabo por tiemp
 const char E8[] PROGMEM = "Compr.no enfr.";    // 30 min de compresor y el evaporador no baja
 const char E9[] PROGMEM = "Posible hielo";     // una parada que enfriaba la nevera ya no la enfria
 const char E10[] PROGMEM = "Rendim. bajo";     // el compresor trabaja mucho mas que el mes anterior
-const char E11[] PROGMEM = "Puerta abierta";   // mas de 2 min
+const char E11[] PROGMEM = "Puerta abierta";   // mas de 4 min
 const char E12[] PROGMEM = "Boton atascado";   // pulsado mas de 1 min
 const char* const ERR_TXT[] PROGMEM = {E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12};
 PGM_P errTxt(byte i) { return (PGM_P)pgm_read_word(&ERR_TXT[i]); }
@@ -578,13 +579,16 @@ void minutoTarea() {
     if (fase == NORMAL && minutos > ALTA_GRACIA && minDesc >= ALTA_TRAS_DESC && altaMin < 60000U) altaMin++;
     if (altaMin >= ALTA_MIN) {
       if (!altaTemp) { altaTemp = true; evt(F("ALARMA congelador por encima de -10 C media hora")); }
-      if (!altaAck && altaMin % 30 == 0) bip(3);
     }
-  } else if (fallo[0] || temp[0] < ALTA_TEMP - 2.0) { altaMin = 0; altaTemp = false; altaAck = false; }
+  } else if (fallo[0] || temp[0] < ALTA_TEMP - 2.0) { altaMin = 0; altaTemp = false; }
   if (!fallo[2] && temp[2] > NEV_CAL) {
     if (fase == NORMAL && minutos > ALTA_GRACIA && nevMin < 60000U) nevMin++;
     if (nevMin >= NEV_CAL_MIN) nevCal = true;
   } else if (fallo[2] || temp[2] < NEV_CAL - 2.0) { nevMin = 0; nevCal = false; }
+  if (altaTemp || nevCal) {                    // temperatura alta en congelador o nevera: pitido cada hora hasta anularlo
+    if (!altaAck && altaBip % 60 == 0) { zRest = 0; bip(3); }
+    altaBip++;
+  } else { altaAck = false; altaBip = 0; }
   if (minutos % 60 == 0) horaTarea();
   if (minutos % 1440 == 0) diaTarea();
 }
@@ -624,14 +628,14 @@ void puertaTarea() {                           // se llama cada 50 ms
   bool ab = digitalRead(PIN_PUERTA) == PUERTA_ABIERTA;
   if (ab == puertaUlt) { if (puertaCnt < 3) puertaCnt++; } else { puertaCnt = 0; puertaUlt = ab; }
   if (puertaCnt >= 3 && ab != puertaAb) {
-    puertaAb = ab; tPuerta = millis(); tPuertaPito = millis(); tLuzLcd = millis();
+    puertaAb = ab; tPuerta = millis(); tPuertaPito = millis() - (PUERTA_REPITE - PUERTA_PITA); tLuzLcd = millis();
     evt(ab ? F("puerta abierta") : F("puerta cerrada"));
   }
   unsigned long d = millis() - tPuerta;
   digitalWrite(PIN_LUZ, (puertaAb && d < PUERTA_LUZ) ? HIGH : LOW);
   if (puertaAb) {
     tLuzLcd = millis();
-    if (d >= PUERTA_PITA && millis() - tPuertaPito >= 30000UL) { tPuertaPito = millis(); bip(2); }
+    if (millis() - tPuertaPito >= PUERTA_REPITE) { tPuertaPito = millis(); bip(2); }
   }
   digitalWrite(PIN_LCD_LUZ, (millis() - tLuzLcd < LCD_LUZ_T) ? LCD_LUZ_ON : !LCD_LUZ_ON);
 }
@@ -656,7 +660,7 @@ void pulsaCorta() {
 
 void pulsaLarga() {
   tLuzLcd = millis(); tUI = millis();
-  if (enAlarma() || (pagina == P_MAIN && altaTemp && !altaAck)) {
+  if (enAlarma() || (pagina == P_MAIN && (altaTemp || nevCal) && !altaAck)) {
     if (alNivel) { alNivel = 0; EEPROM.update(EE_ALNIV, 0); evt(F("alarma de corte borrada con el boton")); }
     altaAck = true; bip(1);
   }
