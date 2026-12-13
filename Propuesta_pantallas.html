@@ -1,0 +1,96 @@
+<title>Pantallas de la nevera</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&family=VT323&display=swap">
+<style>
+/* Una columna de lectura; cada pantalla se dibuja a escala de sus píxeles reales para poder compararlas */
+:root{--bg:#f3f6f7;--card:#ffffff;--fg:#16242b;--soft:#52656e;--line:#d5dee2;--accent:#0b6e8a;--ok-bg:#dff1ea;--ok-fg:#0d5a41}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10181c;--card:#18242a;--fg:#e6eef1;--soft:#9db0b8;--line:#2b3b43;--accent:#5cc3df;--ok-bg:#123a2d;--ok-fg:#8fdcbd;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10181c;--card:#18242a;--fg:#e6eef1;--soft:#9db0b8;--line:#2b3b43;--accent:#5cc3df;--ok-bg:#123a2d;--ok-fg:#8fdcbd;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 Inter,system-ui,sans-serif;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:1.7rem}h2{font-size:1.2rem}
+p{margin:0}.soft{color:var(--soft)}
+section{display:flex;flex-direction:column;gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+figure svg{width:100%;height:auto;display:block;border-radius:4px}
+figcaption b{display:block;font-weight:600}figcaption span{color:var(--soft);font-size:.875rem}
+.px{font-family:VT323,ui-monospace,monospace}
+.tag{align-self:flex-start;background:var(--ok-bg);color:var(--ok-fg);font-size:.8rem;font-weight:600;padding:2px 10px;border-radius:99px}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:.8rem;letter-spacing:.04em;text-transform:uppercase}
+ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px}
+</style>
+<main>
+<header>
+<h1>Pantallas de la nevera</h1>
+<p class="soft">Propuesta para la versión definitiva, con un solo botón. Las dos pantallas que tienes, dibujadas con sus píxeles reales.</p>
+</header>
+
+<section>
+<span class="tag">Recomendada</span>
+<h2>Nokia 5110 (LCD de 84 × 48)</h2>
+<p>No se quema con imagen fija, así que la alarma puede quedarse visible la semana entera y las temperaturas siempre a la vista. Solo se apagaría la luz de fondo.</p>
+<div class="grid">
+<figure>
+<svg viewBox="0 0 168 96" role="img" aria-label="Pantalla normal en la Nokia 5110"><rect width="168" height="96" fill="#9aa786"/><g class="px" fill="#1c2616"><text x="6" y="16" font-size="16">Nevera</text><text x="96" y="16" font-size="16">Congel.</text><text x="6" y="58" font-size="44">3.2</text><text x="92" y="58" font-size="44">-18</text><rect x="0" y="68" width="168" height="2"/><text x="6" y="88" font-size="16">Enfriando 42 min</text></g></svg>
+<figcaption><b>Normal</b><span>Siempre visible</span></figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 168 96" role="img" aria-label="Alarma de corte de luz en la Nokia 5110"><rect width="168" height="96" fill="#9aa786"/><rect width="168" height="22" fill="#1c2616"/><g class="px" text-anchor="middle"><text x="84" y="16" font-size="16" fill="#9aa786">CORTE DE LUZ LARGO</text><g fill="#1c2616"><text x="84" y="38" font-size="16">Congelador llego a</text><text x="84" y="70" font-size="40">+4 C</text><text x="84" y="90" font-size="16">Revisar comida  6 d</text></g></g></svg>
+<figcaption><b>Alarma</b><span>Fija una semana o hasta borrarla</span></figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 168 96" role="img" aria-label="Ajuste de consigna en la Nokia 5110"><rect width="168" height="96" fill="#9aa786"/><g class="px" fill="#1c2616" text-anchor="middle"><text x="84" y="16" font-size="16">Ajuste nevera</text><text x="84" y="58" font-size="46">4 C</text><text x="84" y="90" font-size="16">Espera 5 s: guarda</text></g><g fill="none" stroke="#1c2616" stroke-width="2"><rect x="25" y="66" width="20" height="6"/><rect x="49" y="66" width="20" height="6"/><rect x="73" y="66" width="20" height="6" fill="#1c2616"/><rect x="97" y="66" width="20" height="6"/><rect x="121" y="66" width="20" height="6"/></g></svg>
+<figcaption><b>Ajuste</b><span>Con el botón único</span></figcaption>
+</figure>
+</div>
+</section>
+
+<section>
+<h2>OLED SSD1306 (128 × 64)</h2>
+<p>Más nítida y con luz propia, pero hay que apagarla al rato para que no se queme. La alarma tendría que parpadear en vez de quedarse fija.</p>
+<div class="grid">
+<figure>
+<svg viewBox="0 0 256 128" role="img" aria-label="Pantalla normal en la OLED"><rect width="256" height="128" fill="#000"/><g class="px" fill="#fff"><text x="10" y="20" font-size="20">Nevera</text><text x="138" y="20" font-size="20">Congelador</text><text x="10" y="80" font-size="64">3.2</text><text x="138" y="80" font-size="64">-18</text><rect x="0" y="94" width="256" height="2"/><text x="10" y="120" font-size="20">Enfriando 42 min</text></g></svg>
+<figcaption><b>Normal</b><span>Al abrir la puerta; se apaga a los 30 s</span></figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 256 128" role="img" aria-label="Alarma de corte de luz en la OLED"><rect width="256" height="128" fill="#000"/><rect width="256" height="28" fill="#fff"/><g class="px" text-anchor="middle"><text x="128" y="21" font-size="22" fill="#000">CORTE DE LUZ LARGO</text><g fill="#fff"><text x="128" y="50" font-size="20">Congelador llego a</text><text x="128" y="96" font-size="54">+4 C</text><text x="128" y="121" font-size="20">Revisar comida · quedan 6 d</text></g></g></svg>
+<figcaption><b>Alarma</b><span>Destello cada pocos segundos</span></figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 256 128" role="img" aria-label="Ajuste de consigna en la OLED"><rect width="256" height="128" fill="#000"/><g class="px" fill="#fff" text-anchor="middle"><text x="128" y="20" font-size="20">Ajuste nevera</text><text x="128" y="78" font-size="64">4 C</text><text x="128" y="121" font-size="20">Espera 5 s: guarda</text></g><g fill="none" stroke="#fff" stroke-width="2"><rect x="48" y="90" width="28" height="7"/><rect x="82" y="90" width="28" height="7"/><rect x="116" y="90" width="28" height="7" fill="#fff"/><rect x="150" y="90" width="28" height="7"/><rect x="184" y="90" width="28" height="7"/></g></svg>
+<figcaption><b>Ajuste</b><span>Con el botón único</span></figcaption>
+</figure>
+</div>
+</section>
+
+<section>
+<h2>Comparación</h2>
+<div class="wrap"><table>
+<tr><th></th><th>Nokia 5110</th><th>OLED SSD1306</th></tr>
+<tr><td>Imagen fija</td><td>Sin problema, puede estar siempre encendida</td><td>Se quema; hay que apagarla o moverla</td></tr>
+<tr><td>Lectura</td><td>Bien con luz; a oscuras necesita la luz de fondo</td><td>Muy nítida, luz propia</td></tr>
+<tr><td>Frío</td><td>Se vuelve lenta cerca de 0 °C; mejor fuera o en la puerta</td><td>Aguanta bien el frío</td></tr>
+<tr><td>Cables</td><td>5 de datos, a 3,3 V con resistencias (como ya la tienes montada)</td><td>2 de datos (A4 y A5)</td></tr>
+<tr><td>Memoria del Arduino</td><td>504 bytes</td><td>1024 bytes, o librería por páginas</td></tr>
+<tr><td>Repuesto</td><td>Tienes dos</td><td>Una</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>El botón único</h2>
+<div class="wrap"><table>
+<tr><th>Gesto</th><th>Qué hace</th></tr>
+<tr><td>Corta</td><td>Enciende la luz de la pantalla; otra corta enseña mínima y máxima de 24 h</td></tr>
+<tr><td>Larga (2 s)</td><td>Entra en ajuste de nevera. Cada corta sube un grado: 2 → 3 → 4 → 5 → 6 → 2</td></tr>
+<tr><td>Otra larga</td><td>Pasa a ajuste de congelador: −16 → −18 → −20 → −22 → −16</td></tr>
+<tr><td>Sin tocar 5 s</td><td>Guarda y sale</td></tr>
+<tr><td>Larga con alarma</td><td>Da la alarma por vista y la borra</td></tr>
+</table></div>
+</section>
+</main>
