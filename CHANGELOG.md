@@ -4,7 +4,7 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 
 ## nevera_control (Uno + LCD Keypad Shield)
 
-### v0.5 — 13/12, cargada a las 20:55
+### v0.5 — 13/12, cargada a las 21:06
 - Resistencia de desescarche cortada (medida: 4,6 MΩ; con el relé cerrado la nevera solo consume 30 W). Mientras llega la nueva, el desescarche automático queda anulado.
 - Orden `H 1` / `H 0`: hay o no hay resistencia (guardado en EEPROM). `D` sigue activando el relé para probar la resistencia nueva.
 - `compMin` deja de ponerse a cero sin resistencia: cuenta los minutos de compresor sin desescarchar.
