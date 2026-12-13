@@ -22,6 +22,7 @@
 //              de 3 s y aviso fijo en pantalla una semana. Congelador por encima de -10 C media hora (sin contar desescarches). Puerta abierta 2 min.
 //   Rendimiento guarda el % diario de compresor; cada 30 dias compara el mes con el anterior y avisa si sube un 25 %
 //              (o si pasa del 85 %). Al compararse mes a mes se adapta solo al verano y al invierno.
+//   Pantalla   la luz de fondo se enciende al abrir la puerta (o al pulsar el boton) y se apaga 30 s despues de cerrarla.
 //   Registro   un dato cada 30 min en la EEPROM (50 h) y por el puerto serie (9600). Estado cada 10 s.
 //
 // BOTON
