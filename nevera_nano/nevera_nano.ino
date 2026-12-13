@@ -1,4 +1,4 @@
-// NEVERA NANO v1.1 - nevera Samsung (hibrido placa DA41-00022A + Arduino Nano + pantalla Nokia 5110 + 1 boton)
+// NEVERA NANO v1.2 - nevera Samsung (hibrido placa DA41-00022A + Arduino Nano + pantalla Nokia 5110 + 1 boton)
 // Escrito el 13/12/2026 a partir de nevera_control v0.2 (Uno + LCD Keypad). SIN PROBAR todavia en la nevera.
 //
 // CABLEADO (Nano)
@@ -15,7 +15,9 @@
 //   Compuerta  4 paradas (0 y 2 en el pulso del reed, 1 y 3 media vuelta despues); aprende cuales enfrian mirando la nevera.
 //              Se cierra durante el desescarche. Si falla la sonda de la nevera, repite el ciclo aprendido.
 //              Si pasa dos dias sin moverse, da una vuelta completa para que no se pegue.
-//   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Hasta +10 C en evaporador o 25 min.
+//   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Hasta +10 C en cualquiera de las
+//              dos sondas del congelador o 25 min. Tras un apagado, el primero llega como mucho a las 4 h (como el original).
+//   Sondas     temperatura segun la tabla 502AT del manual de servicio.
 //   Alarmas    corte de luz largo (al encender, congelador mucho mas caliente que el ultimo dato guardado): pitido suave
 //              de 3 s y aviso fijo en pantalla una semana. Congelador por encima de -10 C media hora (sin contar desescarches). Puerta abierta 2 min.
 //   Rendimiento guarda el % diario de compresor; cada 30 dias compara el mes con el anterior y avisa si sube un 25 %
@@ -43,7 +45,7 @@ const byte PIN_NTC[3] = {A1, A2, A3};          // congelador, evaporador, nevera
 const bool LCD_LUZ_ON = LOW;                   // nivel que enciende la luz de fondo (cambiar a HIGH si va al reves)
 const bool PUERTA_ABIERTA = LOW;               // el interruptor cierra a masa al abrir la puerta
 
-const float R_PULLUP = 5000.0, NTC_R0 = 5000.0, NTC_B = 3324.0;
+const float R_PULLUP = 5000.0;
 
 // ---- Regulacion ----
 const float HIS_F = 2.0, HIS_R = 1.0;
@@ -92,7 +94,9 @@ bool primerReg = true, descForzado = false;
 
 enum { NORMAL, D_ESPERA, D_CALOR, D_GOTEO };
 byte fase = NORMAL;
-unsigned long tFase = 0;
+unsigned long tFase = 0, tResOn = 0;
+float eMinD = 0, fMinD = 0;                    // minimos de las sondas durante el desescarche
+bool subeVisto = false, avisoDesc = false;
 
 enum { D_QUIETO, D_BUSCA_PULSO, D_TIEMPO };
 byte dEst = D_QUIETO, pos = 0, pasos = 0, contra = 0;
@@ -152,6 +156,18 @@ void zumbTarea() {
   else if (zRest && a - tZ >= zOffMs) { digitalWrite(PIN_ZUMB, HIGH); zOn = true; zRest--; tZ = a; }
 }
 
+// Tabla de la sonda 502AT del manual de servicio Samsung SR-L39 (pag. 24); 25 C = 5000 ohm nominal.
+const int8_t NTC_T[] PROGMEM = { -35, -30, -25, -20, -15, -10, -5, 0, 4, 12, 25, 44};
+const unsigned long NTC_OHM[] PROGMEM = {68150, 52840, 41190, 32430, 25650, 20408, 16430, 13290, 11250, 8166, 5000, 2593};
+
+float tempDeR(float r) {                       // interpola en la tabla (lineal en el logaritmo de la resistencia)
+  byte i = 0;
+  while (i < 10 && r < pgm_read_dword(&NTC_OHM[i + 1])) i++;
+  float r1 = pgm_read_dword(&NTC_OHM[i]), r2 = pgm_read_dword(&NTC_OHM[i + 1]);
+  float t1 = (int8_t)pgm_read_byte(&NTC_T[i]), t2 = (int8_t)pgm_read_byte(&NTC_T[i + 1]);
+  return t1 + (t2 - t1) * log(r1 / r) / log(r1 / r2);
+}
+
 float leerTemp(byte i) {
   byte pin = PIN_NTC[i];
   analogRead(pin);                             // se descarta la primera lectura tras cambiar de pin
@@ -160,7 +176,7 @@ float leerTemp(byte i) {
   int a = s / 32;
   if (a < 15 || a > 1008) return -999;
   float r = R_PULLUP * a / (1023.0 - a);
-  float t = 1.0 / (1.0 / 298.15 + log(r / NTC_R0) / NTC_B) - 273.15;
+  float t = tempDeR(r);
   if (t < -45 || t > 60) return -999;
   return t + ofs[i] / 10.0;
 }
@@ -233,17 +249,28 @@ void descTarea() {
       break;
     case D_ESPERA:
       if (millis() - tFase >= DESC_PAUSA) {
+        fase = D_CALOR; tFase = millis(); tResOn = millis();
+        eMinD = temp[1]; fMinD = temp[0]; subeVisto = false;
         if (!compOn) digitalWrite(PIN_DESC, HIGH);
-        fase = D_CALOR; tFase = millis();
+        evt(F("desescarche: resistencia ON"));
       }
       break;
     case D_CALOR: {
       unsigned long mx = fallo[1] ? DESC_MAX_SIN_SENSOR : DESC_MAX;
       unsigned long dur = millis() - tFase;
-      bool porTemp = !fallo[1] && temp[1] >= DESC_FIN_TEMP;
-      if (porTemp || dur >= mx) {
+      // Las sondas bajan un poco al pararse el ventilador: la subida se mide desde el minimo.
+      if (!fallo[1] && temp[1] < eMinD) eMinD = temp[1];
+      if (!fallo[0] && temp[0] < fMinD) fMinD = temp[0];
+      if ((!fallo[1] && temp[1] >= eMinD + 3.0) || (!fallo[0] && temp[0] >= fMinD + 3.0)) subeVisto = true;
+      if (dur >= 600000UL && !subeVisto && !avisoDesc) {
+        avisoDesc = true; evt(F("AVISO desescarche: 10 min y las sondas no suben, revisar resistencia"));
+      }
+      bool porTemp = (!fallo[1] && temp[1] >= DESC_FIN_TEMP) || (!fallo[0] && temp[0] >= DESC_FIN_TEMP);
+      bool sinSondas = fallo[0] && fallo[1] && dur >= 60000UL;
+      if (porTemp || dur >= mx || sinSondas) {
         digitalWrite(PIN_DESC, LOW);
         fase = D_GOTEO; tFase = millis();
+        if (porTemp) avisoDesc = false;
         if (fallo[1]) descCada = DESC_INI;                         // sin sonda: intervalo fijo
         else if (!porTemp) descCada -= 120;                        // no llego a fundir todo: mucho hielo
         else if (dur > 1080000UL) descCada -= 60;                  // mas de 18 min
@@ -253,7 +280,8 @@ void descTarea() {
         nDesc++; compMin = 0;
         EEPROM.put(EE_COMPMIN, compMin); EEPROM.put(EE_NDESC, nDesc); EEPROM.put(EE_DESCCADA, descCada);
         Serial.print(F("EVT,")); Serial.print(millis() / 1000);
-        Serial.print(F(",desescarche: fin de resistencia, ")); Serial.print(dur / 1000);
+        Serial.print(porTemp ? F(",desescarche: fin por temperatura, ") : F(",desescarche: fin por TIEMPO o sondas, "));
+        Serial.print(dur / 1000);
         Serial.print(F(" s, proximo a los ")); Serial.print(descCada); Serial.println(F(" min"));
       }
       break;
@@ -636,6 +664,7 @@ void pintaMain() {
   else if (fallo[1]) n = PSTR("Fallo sonda E");
   else if (falloDamp) n = PSTR("Fallo compuert");
   else if (altaTemp) n = PSTR("Temp. alta!");
+  else if (avisoDesc) n = PSTR("Rev. desescar.");
   else if (avisoRend) n = PSTR("Rev. rendim.");
   else if (!posConocida || clase[pos] == 0) n = PSTR("Aire: probando");
   else n = clase[pos] == 1 ? PSTR("Aire abierto") : PSTR("Aire cerrado");
@@ -724,6 +753,7 @@ void cargaEeprom() {
   if (setF < -22 || setF > -16) setF = -18;
   if (descCada < DESC_MIN || descCada > DESC_TOPE) descCada = DESC_INI;
   if (compMin > 2000) compMin = 0;
+  if (compMin + 240 < descCada) compMin = descCada - 240;         // tras un apagado, desescarche a las 4 h como mucho
   if (alNivel > 2 || alHoras > CORTE_HORAS || !alHoras) alNivel = 0;
   if (fracAb < 10 || fracAb > 100) fracAb = 40;
   logInicia();
@@ -751,7 +781,7 @@ void setup() {
   digitalWrite(PIN_LCD_LUZ, LCD_LUZ_ON); pinMode(PIN_LCD_LUZ, OUTPUT);
   Serial.begin(9600); Serial.setTimeout(300);
   lcd.begin();
-  lcd.clear(false); textoP(9, 16, PSTR("Nevera v1.1")); lcd.renderAll();
+  lcd.clear(false); textoP(9, 16, PSTR("Nevera v1.2")); lcd.renderAll();
 
   cargaEeprom();
   for (byte i = 0; i < 24; i++) mmReset(i);
@@ -764,7 +794,7 @@ void setup() {
 
   reedUlt = reedEstable = digitalRead(PIN_REED);
   tCompCambio = millis(); tDampFin = millis(); tLuzLcd = millis(); evalReset();
-  Serial.print(F("ARRANQUE nevera_nano v1.1, datos guardados: ")); Serial.println(logCnt);
+  Serial.print(F("ARRANQUE nevera_nano v1.2, datos guardados: ")); Serial.println(logCnt);
   configSerie();
   wdt_enable(WDTO_2S);
 }
@@ -778,7 +808,8 @@ void loop() {
   dampTarea();
   zumbTarea();
 
-  if (digitalRead(PIN_DESC) && (compOn || fase != D_CALOR)) digitalWrite(PIN_DESC, LOW);   // seguridad resistencia
+  // seguridad resistencia: nunca con el compresor, nunca fuera de su fase, nunca mas del maximo aunque falle la logica
+  if (digitalRead(PIN_DESC) && (compOn || fase != D_CALOR || millis() - tResOn > DESC_MAX + 5000UL)) digitalWrite(PIN_DESC, LOW);
 
   serieTarea();
 
