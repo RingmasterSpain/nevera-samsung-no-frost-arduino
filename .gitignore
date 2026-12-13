@@ -1,0 +1,6 @@
+# Datos y archivos personales que no forman parte del proyecto
+registro_nevera.csv
+orden.txt
+Inventario_componentes.docx
+*.bak
+~$*
