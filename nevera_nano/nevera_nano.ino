@@ -19,7 +19,8 @@
 //              dos sondas del congelador o 25 min. Tras un apagado, el primero llega como mucho a las 4 h (como el original).
 //   Sondas     temperatura segun la tabla 502AT del manual de servicio.
 //   Alarmas    corte de luz largo (al encender, congelador mucho mas caliente que el ultimo dato guardado): pitido suave
-//              de 3 s y aviso fijo en pantalla una semana. Congelador por encima de -10 C media hora (sin contar desescarches). Puerta abierta 2 min.
+//              de 3 s y aviso fijo en pantalla una semana. El pitido se repite a la hora y luego a intervalos
+//              desiguales (ver CORTE_REPITE) hasta anularla con una pulsacion larga. Congelador por encima de -10 C media hora (sin contar desescarches). Puerta abierta 2 min.
 //   Rendimiento guarda el % diario de compresor; cada 30 dias compara el mes con el anterior y avisa si sube un 25 %
 //              (o si pasa del 85 %). Al compararse mes a mes se adapta solo al verano y al invierno.
 //   Pantalla   la luz de fondo se enciende al abrir la puerta (o al pulsar el boton) y se apaga 30 s despues de cerrarla.
@@ -74,6 +75,9 @@ const unsigned long DAMP_TIMEOUT = 30000UL;
 const int8_t CORTE_AVISO = -9, CORTE_GRAVE = 1;       // congelador al encender: revisar / comida dudosa
 const int8_t CORTE_ANTES = -12;                       // solo si el ultimo dato guardado estaba por debajo de esto
 const byte CORTE_HORAS = 168;                         // una semana
+// Horas tras volver la luz en las que se repite el pitido de corte (intervalos 1, 12, 24, 10, 6, 30, 14, 9, 20, 11, 17 h:
+// desiguales para que caigan a horas distintas del dia). Deja de sonar al anular la alarma con la pulsacion larga.
+const byte CORTE_REPITE[] PROGMEM = {1, 13, 37, 47, 53, 83, 97, 106, 126, 137, 154};
 const float ALTA_TEMP = -10.0;
 const unsigned int ALTA_MIN = 30, ALTA_GRACIA = 360;  // media hora; no se mira en las 6 h tras encender
 const unsigned int ALTA_TRAS_DESC = 45;               // ni en los 45 min siguientes a un desescarche
@@ -533,6 +537,8 @@ void horaTarea() {
   hTot++; EEPROM.put(EE_HTOT, hTot); EEPROM.put(EE_CTOT, cTot);
   if (alNivel) {
     if (alHoras) alHoras--;
+    for (byte i = 0; i < sizeof(CORTE_REPITE); i++)
+      if (CORTE_HORAS - alHoras == pgm_read_byte(&CORTE_REPITE[i])) { zRest = 0; bip(6, 100, 400); evt(F("alarma de corte: pitido de recuerdo")); }
     if (!alHoras) { alNivel = 0; EEPROM.update(EE_ALNIV, 0); evt(F("alarma de corte caducada")); }
     EEPROM.update(EE_ALHORAS, alHoras);
   }
@@ -762,7 +768,9 @@ void pintaAlarma() {
   textoP(3, 11, PSTR("Congelador a:"));
   snprintf_P(b, 8, PSTR("%+dC"), alTemp);
   centrado(21, b, 2);
-  textoP(0, 40, alNivel >= 2 ? PSTR("Comida dudosa!") : PSTR("Revisar comida"));
+  byte k = (millis() / 2000) % 3;              // la ultima linea alterna el aviso y como anularlo
+  if (k == 0) textoP(0, 40, alNivel >= 2 ? PSTR("Comida dudosa!") : PSTR("Revisar comida"));
+  else textoP(3, 40, k == 1 ? PSTR("Pulsac. larga") : PSTR(" para anular"));
 }
 
 void pintaAjuste() {

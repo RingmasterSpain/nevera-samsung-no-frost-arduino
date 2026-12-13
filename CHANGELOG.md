@@ -36,6 +36,7 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 - Pines de la pantalla según el cableado real: CE en D8 y DC en D10. La librería PCD8544_SPI va copiada en la carpeta del sketch con ese cambio.
 - Luz de fondo: enciende con nivel alto (comprobado), patilla LED a A0 con 220 Ω.
 - Orden `Z n` por el puerto serie para probar los sonidos.
+- Alarma de corte de luz: el pitido se repite a las 1, 13, 37, 47, 53, 83, 97, 106, 126, 137 y 154 horas de volver la corriente, hasta anularla; la pantalla alterna el aviso con "Pulsac. larga para anular".
 - Cargada en el Nano (COM8, bootloader antiguo) el 13/12 por la noche.
 
 ### v1.2 — 13/12
