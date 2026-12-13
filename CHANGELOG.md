@@ -34,6 +34,7 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 - Con varios fallos a la vez, la última línea los alterna en negativo y la página FALLOS los lista. Dos pitidos cortos al aparecer uno nuevo; cada cambio se anota por el puerto serie.
 - La EEPROM cambia de formato (se reinicia al cargar esta versión).
 - Pines de la pantalla según el cableado real: CE en D8 y DC en D10. La librería PCD8544_SPI va copiada en la carpeta del sketch con ese cambio.
+- Luz de fondo: enciende con nivel alto (comprobado), patilla LED a A0 con 220 Ω.
 - Cargada en el Nano (COM8, bootloader antiguo) el 13/12 por la noche.
 
 ### v1.2 — 13/12

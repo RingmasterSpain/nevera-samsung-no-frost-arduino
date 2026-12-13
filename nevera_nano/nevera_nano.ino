@@ -2,7 +2,7 @@
 // Escrito el 13/12/2026 a partir de nevera_control v0.2 (Uno + LCD Keypad). SIN PROBAR todavia en la nevera.
 //
 // CABLEADO (Nano)
-//   D2  compresor+ventilador (IC04 patilla 2)     D8  Nokia CE        A0  luz de fondo de la Nokia
+//   D2  compresor+ventilador (IC04 patilla 2)     D8  Nokia CE        A0  LED de la Nokia, con 220 ohm
 //   D3  resistencia desescarche (IC04 patilla 3)  D9  Nokia RST       A1  NTC congelador  (5k a +5 V)
 //   D4  motor compuerta (IC04 patilla 1)          D10 Nokia DC        A2  NTC evaporador  (5k a +5 V)
 //   D5  luz interior (base de Q702)               D11 Nokia DIN       A3  NTC nevera      (5k a +5 V)
@@ -49,7 +49,7 @@ PCD8544_SPI_FB lcd;
 const byte PIN_COMP = 2, PIN_DESC = 3, PIN_DAMP = 4, PIN_LUZ = 5, PIN_ZUMB = 6, PIN_BOTON = 7;
 const byte PIN_LCD_LUZ = A0, PIN_REED = A4, PIN_PUERTA = A5;
 const byte PIN_NTC[3] = {A1, A2, A3};          // congelador, evaporador, nevera
-const bool LCD_LUZ_ON = LOW;                   // nivel que enciende la luz de fondo (cambiar a HIGH si va al reves)
+const bool LCD_LUZ_ON = HIGH;                  // la luz de fondo de este modulo enciende con nivel alto (comprobado)
 const bool PUERTA_ABIERTA = LOW;               // el interruptor cierra a masa al abrir la puerta
 
 const float R_PULLUP = 5000.0;
