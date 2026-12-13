@@ -4,6 +4,12 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 
 ## nevera_control (Uno + LCD Keypad Shield)
 
+### v0.5 — 13/12, cargada a las 20:55
+- Resistencia de desescarche cortada (medida: 4,6 MΩ; con el relé cerrado la nevera solo consume 30 W). Mientras llega la nueva, el desescarche automático queda anulado.
+- Orden `H 1` / `H 0`: hay o no hay resistencia (guardado en EEPROM). `D` sigue activando el relé para probar la resistencia nueva.
+- `compMin` deja de ponerse a cero sin resistencia: cuenta los minutos de compresor sin desescarchar.
+- Avisos `AVISO` por el puerto serie: cada 24 h de compresor sin desescarche y cuando una parada de la compuerta que enfriaba deja de enfriar con el congelador frío (posible hielo).
+
 ### v0.4 — 13/12, cargada a las 15:08
 - Temperatura de las sondas según la tabla 502AT del manual de servicio, en lugar de la curva B=3324, que marcaba de más (−20 °C reales se leían −17,8 °C).
 - La comprobación de "la resistencia no calienta" mide la subida desde el mínimo, porque la sonda del evaporador baja unos 2,5 °C al pararse el ventilador.

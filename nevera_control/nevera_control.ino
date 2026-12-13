@@ -1,4 +1,4 @@
-// CONTROL PRELIMINAR v0.4 - nevera Samsung (hibrido placa DA41-00022A + Arduino Uno + LCD Keypad Shield)
+// CONTROL PRELIMINAR v0.5 - nevera Samsung (hibrido placa DA41-00022A + Arduino Uno + LCD Keypad Shield)
 // Escrito el 13/12/2026 para dejar la nevera funcionando sola unas horas. Sensores SIN calibrar.
 //
 // Que hace:
@@ -12,6 +12,11 @@
 //    Enviar la letra L por el puerto serie vuelca el registro completo.
 //  - Ordenes por el puerto serie (v0.3): D fuerza un desescarche, X lo corta, R n / F n cambian la consigna de
 //    nevera (2 a 8) y congelador (-24 a -14) y la guardan, ? muestra la configuracion.
+//  - v0.5: la resistencia de desescarche esta cortada (medida el 13/12/2026, 4,6 Mohm). Mientras no se monte la
+//    nueva, el desescarche automatico NO se hace (no pararia el hielo y solo pararia el compresor). compMin sigue
+//    contando: son los minutos de compresor sin desescarchar. Orden H 1 = hay resistencia, H 0 = no hay (se guarda).
+//    La orden D sigue activando el rele, para probar la resistencia nueva. Avisa (AVISO) cada 24 h de compresor sin
+//    desescarche y cuando una parada de la compuerta que enfriaba deja de enfriar con el congelador frio (hielo).
 //  - La luz queda apagada (interruptor de puerta sin conectar).
 //
 // Pantalla, linea 1: F congelador, E evaporador, R nevera (--- = sensor averiado)
@@ -53,7 +58,7 @@ const unsigned long DAMP_TIMEOUT = 30000UL;
 
 // ---- EEPROM ----
 const unsigned int MAGIC = 0x4E31;
-const int EE_MAGIC = 0, EE_HEAD = 2, EE_CNT = 3, EE_SEQ = 4, EE_COMPMIN = 6, EE_NDESC = 8, EE_SETR = 10, EE_SETF = 11, EE_LOG = 16;
+const int EE_MAGIC = 0, EE_HEAD = 2, EE_CNT = 3, EE_SEQ = 4, EE_COMPMIN = 6, EE_NDESC = 8, EE_SETR = 10, EE_SETF = 11, EE_RESIST = 12, EE_LOG = 16;
 const byte LOG_N = 126;
 struct Reg { unsigned int seq; int8_t f, e, r; byte flags, marcha, mov; };   // 8 bytes
 
@@ -67,6 +72,8 @@ unsigned long tCompCambio = 0;
 unsigned int arranques = 0, compMin = 0, nDesc = 0, seq = 0;
 byte arrInt = 0, marchaInt = 0, movInt = 0, logHead = 0, logCnt = 0;
 bool primerReg = true, descForzado = false;
+bool hayResist = false;                       // false: resistencia averiada, sin desescarche automatico
+unsigned int avisoHielo = 0;
 
 enum { NORMAL, D_ESPERA, D_CALOR, D_GOTEO };
 byte fase = NORMAL;
@@ -177,7 +184,7 @@ void guardaCabecera() {
 void descTarea() {
   switch (fase) {
     case NORMAL:
-      if (descForzado || (compMin >= DESC_CADA_MIN && (!compOn || millis() - tCompCambio >= MIN_ON))) {
+      if (descForzado || (hayResist && compMin >= DESC_CADA_MIN && (!compOn || millis() - tCompCambio >= MIN_ON))) {
         descForzado = false;
         setComp(false); fase = D_ESPERA; tFase = millis(); evt(F("desescarche: inicio"));
       }
@@ -204,7 +211,7 @@ void descTarea() {
       if (finTemp || dur >= mx || noSube || sinSondas) {
         digitalWrite(PIN_DESC, LOW);
         fase = D_GOTEO; tFase = millis();
-        compMin = 0;
+        if (hayResist) compMin = 0;              // sin resistencia el contador sigue: mide el tiempo sin desescarchar
         if (noSube) evt(F("FALLO desescarche: ninguna sonda sube en 8 min, resistencia cortada"));
         else if (sinSondas) evt(F("FALLO desescarche: sin sondas, resistencia cortada"));
         else { nDesc++; evt(finTemp ? F("desescarche: fin de resistencia por temperatura") : F("desescarche: fin de resistencia por TIEMPO MAXIMO")); }
@@ -293,6 +300,10 @@ void decide(byte c) {
   Serial.print(F(" cambio nevera ")); Serial.print(temp[2] - rIni);
   Serial.println(c == 1 ? F(" -> ENFRIA") : (c == 2 ? F(" -> NO ENFRIA") : F(" -> dudoso")));
   if (c == 0) return;
+  if (!hayResist && c == 2 && clase[pos] == 1 && !fallo[0] && temp[0] < SET_F + 4.0) {
+    avisoHielo++;
+    evt(F("AVISO posible hielo: una parada que enfriaba ya no enfria la nevera con el congelador frio"));
+  }
   if (clase[pos] != 0 && clase[pos] != c) { if (++contra < 2) return; }
   contra = 0;
   clase[pos] = c;
@@ -391,7 +402,7 @@ void pinta() {
     snprintf(buf, sizeof(buf), "Per%5lums M%03u  ", periodo, movimientos % 1000);
     lcd.print(buf);
     lcd.setCursor(0, 1);
-    snprintf(buf, sizeof(buf), "Comp%4um Des%02u  ", compMin, nDesc % 100);
+    snprintf(buf, sizeof(buf), "C%5um D%02u %s ", compMin, nDesc % 100, hayResist ? "res" : "SIN");
     lcd.print(buf);
     return;
   }
@@ -414,7 +425,9 @@ void pinta() {
 void configSerie() {
   Serial.print(F("CFG,nevera ")); Serial.print(SET_R, 0); Serial.print(F(",congelador ")); Serial.print(SET_F, 0);
   Serial.print(F(",fase ")); Serial.print(fase); Serial.print(F(",compMin ")); Serial.print(compMin);
-  Serial.print(F(",desescarches ")); Serial.println(nDesc);
+  Serial.print(F(",desescarches ")); Serial.print(nDesc);
+  Serial.print(hayResist ? F(",resistencia SI") : F(",resistencia NO (sin desescarche automatico)"));
+  Serial.print(F(",avisos hielo ")); Serial.println(avisoHielo);
 }
 
 void serieTarea() {
@@ -432,6 +445,13 @@ void serieTarea() {
       evt(F("orden: desescarche cortado, pasa a goteo"));
     }
     descForzado = false;
+  }
+  else if (c == 'H' || c == 'h') {
+    long v = Serial.parseInt();
+    hayResist = (v == 1); EEPROM.update(EE_RESIST, hayResist ? 1 : 0);
+    if (hayResist) { compMin = 0; avisoHielo = 0; guardaCabecera(); }   // se parte de un evaporador recien desescarchado
+    evt(hayResist ? F("orden: resistencia disponible, desescarche automatico activado") : F("orden: sin resistencia, desescarche automatico anulado"));
+    configSerie();
   }
   else if (c == 'R' || c == 'r' || c == 'F' || c == 'f') {
     long v = Serial.parseInt();
@@ -451,7 +471,7 @@ void setup() {
   pinMode(PIN_REED, INPUT_PULLUP);
   Serial.begin(9600); Serial.setTimeout(300);
   lcd.begin(16, 2);
-  lcd.print(F("Nevera v0.4"));
+  lcd.print(F("Nevera v0.5"));
   digitalWrite(PIN_ZUMB, HIGH); delay(80); digitalWrite(PIN_ZUMB, LOW);
 
   unsigned int m; EEPROM.get(EE_MAGIC, m);
@@ -463,7 +483,8 @@ void setup() {
   logHead = EEPROM.read(EE_HEAD); logCnt = EEPROM.read(EE_CNT);
   if (logHead >= LOG_N || logCnt > LOG_N) { logHead = 0; logCnt = 0; }
   EEPROM.get(EE_SEQ, seq); EEPROM.get(EE_COMPMIN, compMin); EEPROM.get(EE_NDESC, nDesc);
-  if (compMin > 2000) compMin = 0;
+  if (compMin > 60000U) compMin = 0;
+  hayResist = EEPROM.read(EE_RESIST) == 1;
   int8_t cr = (int8_t)EEPROM.read(EE_SETR), cf = (int8_t)EEPROM.read(EE_SETF);
   if (cr >= 2 && cr <= 8) SET_R = cr;
   if (cf >= -24 && cf <= -14) SET_F = cf;
@@ -472,7 +493,7 @@ void setup() {
   leerSensores();
   reedUlt = reedEstable = digitalRead(PIN_REED);
   tCompCambio = millis(); tDampFin = millis(); evalReset();
-  Serial.print(F("ARRANQUE nevera_control v0.4, datos guardados: ")); Serial.println(logCnt);
+  Serial.print(F("ARRANQUE nevera_control v0.5, datos guardados: ")); Serial.println(logCnt);
   configSerie();
   lcd.clear();
   wdt_enable(WDTO_2S);
@@ -502,7 +523,11 @@ void loop() {
     else planifica(false);
   }
   if (ahora - t1s >= 1000) { t1s = ahora; pinta(); }
-  if (ahora - tMin >= 60000UL) { tMin = ahora; if (compOn) { compMin++; marchaInt++; } }
+  if (ahora - tMin >= 60000UL) { tMin = ahora; if (compOn) {
+    if (compMin < 60000U) compMin++;
+    marchaInt++;
+    if (!hayResist && compMin % 1440 == 0) evt(F("AVISO: otras 24 h de compresor sin desescarche"));
+  } }
   if (ahora - tEst >= 10000UL) { tEst = ahora; estadoSerie(); }
   if (ahora - tLog >= 600000UL || (primerReg && ahora > 20000UL)) { tLog = ahora; guardaReg(); }
 }
