@@ -27,6 +27,13 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 
 ## nevera_nano (Nano + Nokia 5110 + un botón)
 
+### v1.3 — 13/12
+- Pantallas de arranque con la luz encendida, 5 s cada una: versión, fecha del programa, encendidos y horas totales; después horas de compresor, % de uso, consumo (110 W con el compresor en marcha) y desescarches. También se llega a ellas con pulsaciones cortas.
+- Totales guardados cada hora en la EEPROM: horas encendido, minutos de compresor y número de encendidos.
+- Un mensaje por cada fallo (13): tres sondas, compuerta/reed, congelador por encima de −10 °C, nevera por encima de 10 °C dos horas, resistencia de desescarche, desescarche largo, compresor que no enfría, posible hielo, rendimiento bajo, puerta abierta y botón atascado.
+- Con varios fallos a la vez, la última línea los alterna en negativo y la página FALLOS los lista. Dos pitidos cortos al aparecer uno nuevo; cada cambio se anota por el puerto serie.
+- La EEPROM cambia de formato (se reinicia al cargar esta versión).
+
 ### v1.2 — 13/12
 - Tabla 502AT del manual de servicio.
 - Primer desescarche tras un apagado a las 4 h de compresor como mucho.
