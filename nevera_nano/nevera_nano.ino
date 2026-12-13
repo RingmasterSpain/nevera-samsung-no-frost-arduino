@@ -1,4 +1,4 @@
-// NEVERA NANO v1.0 - nevera Samsung (hibrido placa DA41-00022A + Arduino Nano + pantalla Nokia 5110 + 1 boton)
+// NEVERA NANO v1.1 - nevera Samsung (hibrido placa DA41-00022A + Arduino Nano + pantalla Nokia 5110 + 1 boton)
 // Escrito el 13/12/2026 a partir de nevera_control v0.2 (Uno + LCD Keypad). SIN PROBAR todavia en la nevera.
 //
 // CABLEADO (Nano)
@@ -14,11 +14,12 @@
 //   Compresor  por el congelador (consigna +-2) y por la nevera si pasa de consigna+2. 10 min minimo parado y en marcha.
 //   Compuerta  4 paradas (0 y 2 en el pulso del reed, 1 y 3 media vuelta despues); aprende cuales enfrian mirando la nevera.
 //              Se cierra durante el desescarche. Si falla la sonda de la nevera, repite el ciclo aprendido.
-//              Si pasa un dia entero sin moverse, da una vuelta completa para que no se pegue.
+//              Si pasa dos dias sin moverse, da una vuelta completa para que no se pegue.
 //   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Hasta +10 C en evaporador o 25 min.
 //   Alarmas    corte de luz largo (al encender, congelador mucho mas caliente que el ultimo dato guardado): pitido suave
-//              de 3 s y aviso fijo en pantalla una semana. Congelador por encima de -10 C mas de 2 h. Puerta abierta 2 min.
-//   Rendimiento guarda el % diario de compresor; avisa solo si la media de 30 dias sube un 25 % sobre lo aprendido.
+//              de 3 s y aviso fijo en pantalla una semana. Congelador por encima de -10 C media hora (sin contar desescarches). Puerta abierta 2 min.
+//   Rendimiento guarda el % diario de compresor; cada 30 dias compara el mes con el anterior y avisa si sube un 25 %
+//              (o si pasa del 85 %). Al compararse mes a mes se adapta solo al verano y al invierno.
 //   Registro   un dato cada 30 min en la EEPROM (50 h) y por el puerto serie (9600). Estado cada 10 s.
 //
 // BOTON
@@ -64,13 +65,15 @@ const int8_t CORTE_AVISO = -9, CORTE_GRAVE = 1;       // congelador al encender:
 const int8_t CORTE_ANTES = -12;                       // solo si el ultimo dato guardado estaba por debajo de esto
 const byte CORTE_HORAS = 168;                         // una semana
 const float ALTA_TEMP = -10.0;
-const unsigned int ALTA_MIN = 120, ALTA_GRACIA = 360; // 2 h seguidas; no se mira en las 6 h tras encender
+const unsigned int ALTA_MIN = 30, ALTA_GRACIA = 360;  // media hora; no se mira en las 6 h tras encender
+const unsigned int ALTA_TRAS_DESC = 45;               // ni en los 45 min siguientes a un desescarche
+const byte USO_TOPE = 85;                             // % de compresor que avisa siempre
 const unsigned long PUERTA_PITA = 120000UL, PUERTA_LUZ = 300000UL, LCD_LUZ_T = 30000UL;
 
 // ---- EEPROM ----
 const unsigned int MAGIC = 0x4E32;
 const int EE_MAGIC = 0, EE_COMPMIN = 2, EE_NDESC = 4, EE_SETR = 6, EE_SETF = 7, EE_OFS = 8, EE_ALNIV = 11, EE_ALTEMP = 12,
-          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_USO = 32, EE_LOG = 64;
+          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_USO = 32, EE_LOG = 64;
 const byte LOG_N = 100, USO_N = 30;
 struct Reg { unsigned int seq; int8_t f, e, r; byte flags, marcha, mov; };   // 8 bytes
 
@@ -110,7 +113,7 @@ float rIni = 0;
 // Alarmas, puerta, zumbador
 byte alNivel = 0, alHoras = 0;
 int8_t alTemp = 0;
-unsigned int altaMin = 0;
+unsigned int altaMin = 0, minDesc = 1000;      // minDesc: minutos desde el ultimo desescarche
 bool altaTemp = false, altaAck = false, avisoRend = false;
 bool puertaAb = false, puertaUlt = false;
 byte puertaCnt = 0;
@@ -256,7 +259,7 @@ void descTarea() {
       break;
     }
     case D_GOTEO:
-      if (millis() - tFase >= GOTEO) { fase = NORMAL; evt(F("desescarche: terminado")); }
+      if (millis() - tFase >= GOTEO) { fase = NORMAL; minDesc = 0; evt(F("desescarche: terminado")); }
       break;
   }
 }
@@ -446,11 +449,6 @@ byte usoMedia() {                              // media del % diario de compreso
   return s / n;
 }
 
-void rendCalc() {
-  byte m = usoMedia();
-  avisoRend = dias >= 60 && usoBase > 0 && (unsigned int)m * 100 > (unsigned int)usoBase * 125 && m >= usoBase + 8;
-}
-
 void mmReset(byte i) { mnF[i] = mnR[i] = 127; mxF[i] = mxR[i] = -128; }
 
 void mmActualiza() {
@@ -476,26 +474,34 @@ void diaTarea() {
   EEPROM.update(EE_USO + head, uso);
   EEPROM.update(EE_USOHEAD, (head + 1) % USO_N);
   dias++; EEPROM.put(EE_DIAS, dias);
-  if (dias == USO_N) { usoBase = usoMedia(); EEPROM.update(EE_BASE, usoBase); }
-  rendCalc();
+  if (dias % USO_N == 0) {                     // mes completo: se compara con el anterior y pasa a ser la referencia
+    byte m = usoMedia();
+    avisoRend = m >= USO_TOPE || (usoBase > 0 && (unsigned int)m * 100 > (unsigned int)usoBase * 125 && m >= usoBase + 8);
+    usoBase = m;
+    EEPROM.update(EE_BASE, usoBase); EEPROM.update(EE_AVISO, avisoRend);
+  }
   if (onMin >= 120) { fracAb = (fracAb * 3 + (unsigned long)abMin * 100 / onMin) / 4; if (fracAb < 10) fracAb = 10; EEPROM.update(EE_FRAC, fracAb); }
-  if (movDia == 0 && posConocida && dEst == D_QUIETO && !pasos) { pasos = 4; evt(F("compuerta: vuelta diaria")); }
+  if (dias % 2 == 0) {
+    if (movDia == 0 && posConocida && dEst == D_QUIETO && !pasos) { pasos = 4; evt(F("compuerta: vuelta de mantenimiento")); }
+    movDia = 0;
+  }
   Serial.print(F("EVT,")); Serial.print(millis() / 1000); Serial.print(F(",dia ")); Serial.print(dias);
   Serial.print(F(" uso ")); Serial.print(uso); Serial.print(F(" % media ")); Serial.print(usoMedia());
   Serial.print(F(" base ")); Serial.println(usoBase);
-  compDia = 0; onMin = 0; abMin = 0; movDia = 0;
+  compDia = 0; onMin = 0; abMin = 0;
 }
 
 void minutoTarea() {
   minutos++;
+  if (fase == NORMAL && minDesc < 1000) minDesc++;
   if (compOn) {
     compMin++; if (marchaInt < 63) marchaInt++; compDia++;
     if (!fallo[2]) { onMin++; if (quiereAbierta) abMin++; }
   }
   if (!fallo[0] && temp[0] > ALTA_TEMP) {
-    if (fase == NORMAL && minutos > ALTA_GRACIA && altaMin < 60000U) altaMin++;
+    if (fase == NORMAL && minutos > ALTA_GRACIA && minDesc >= ALTA_TRAS_DESC && altaMin < 60000U) altaMin++;
     if (altaMin >= ALTA_MIN) {
-      if (!altaTemp) { altaTemp = true; evt(F("ALARMA congelador caliente mas de 2 h")); }
+      if (!altaTemp) { altaTemp = true; evt(F("ALARMA congelador por encima de -10 C media hora")); }
       if (!altaAck && altaMin % 30 == 0) bip(3);
     }
   } else if (fallo[0] || temp[0] < ALTA_TEMP - 2.0) { altaMin = 0; altaTemp = false; altaAck = false; }
@@ -667,7 +673,7 @@ void pintaMinMax() {
   if (d <= e) { snprintf_P(b, 15, PSTR("Con %d a %d"), d / 2, e / 2); texto(0, 16, b); }
   snprintf_P(b, 15, PSTR("Cons %d / %d"), setR, setF); texto(0, 24, b);
   snprintf_P(b, 15, PSTR("Desc %um n%u"), descCada, nDesc); texto(0, 32, b);
-  snprintf_P(b, 15, PSTR("Uso %u%% ref %u"), usoMedia(), usoBase); texto(0, 40, b);
+  snprintf_P(b, 15, PSTR("Uso %u%% ant %u"), usoMedia(), usoBase); texto(0, 40, b);
 }
 
 void pinta() {
@@ -705,7 +711,7 @@ void cargaEeprom() {
     for (byte i = 0; i < 3; i++) EEPROM.update(EE_OFS + i, 0);
     EEPROM.update(EE_ALNIV, 0); EEPROM.update(EE_ALTEMP, 0); EEPROM.update(EE_ALHORAS, 0);
     EEPROM.put(EE_DESCCADA, DESC_INI); EEPROM.put(EE_DIAS, (unsigned int)0);
-    EEPROM.update(EE_BASE, 0); EEPROM.update(EE_FRAC, 40); EEPROM.update(EE_USOHEAD, 0);
+    EEPROM.update(EE_BASE, 0); EEPROM.update(EE_AVISO, 0); EEPROM.update(EE_FRAC, 40); EEPROM.update(EE_USOHEAD, 0);
     EEPROM.put(EE_MAGIC, MAGIC);
   }
   EEPROM.get(EE_COMPMIN, compMin); EEPROM.get(EE_NDESC, nDesc);
@@ -713,7 +719,7 @@ void cargaEeprom() {
   setR = (int8_t)EEPROM.read(EE_SETR); setF = (int8_t)EEPROM.read(EE_SETF);
   for (byte i = 0; i < 3; i++) { ofs[i] = (int8_t)EEPROM.read(EE_OFS + i); if (ofs[i] < -50 || ofs[i] > 50) ofs[i] = 0; }
   alNivel = EEPROM.read(EE_ALNIV); alTemp = (int8_t)EEPROM.read(EE_ALTEMP); alHoras = EEPROM.read(EE_ALHORAS);
-  usoBase = EEPROM.read(EE_BASE); fracAb = EEPROM.read(EE_FRAC);
+  usoBase = EEPROM.read(EE_BASE); avisoRend = EEPROM.read(EE_AVISO) == 1; fracAb = EEPROM.read(EE_FRAC);
   if (setR < 2 || setR > 6) setR = 3;
   if (setF < -22 || setF > -16) setF = -18;
   if (descCada < DESC_MIN || descCada > DESC_TOPE) descCada = DESC_INI;
@@ -721,7 +727,6 @@ void cargaEeprom() {
   if (alNivel > 2 || alHoras > CORTE_HORAS || !alHoras) alNivel = 0;
   if (fracAb < 10 || fracAb > 100) fracAb = 40;
   logInicia();
-  rendCalc();
 }
 
 void compruebaCorte() {                        // compara el congelador con el ultimo dato guardado antes del apagado
@@ -746,7 +751,7 @@ void setup() {
   digitalWrite(PIN_LCD_LUZ, LCD_LUZ_ON); pinMode(PIN_LCD_LUZ, OUTPUT);
   Serial.begin(9600); Serial.setTimeout(300);
   lcd.begin();
-  lcd.clear(false); textoP(9, 16, PSTR("Nevera v1.0")); lcd.renderAll();
+  lcd.clear(false); textoP(9, 16, PSTR("Nevera v1.1")); lcd.renderAll();
 
   cargaEeprom();
   for (byte i = 0; i < 24; i++) mmReset(i);
@@ -759,7 +764,7 @@ void setup() {
 
   reedUlt = reedEstable = digitalRead(PIN_REED);
   tCompCambio = millis(); tDampFin = millis(); tLuzLcd = millis(); evalReset();
-  Serial.print(F("ARRANQUE nevera_nano v1.0, datos guardados: ")); Serial.println(logCnt);
+  Serial.print(F("ARRANQUE nevera_nano v1.1, datos guardados: ")); Serial.println(logCnt);
   configSerie();
   wdt_enable(WDTO_2S);
 }
