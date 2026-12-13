@@ -1,4 +1,4 @@
-// CONTROL PRELIMINAR v0.1 - nevera Samsung (hibrido placa DA41-00022A + Arduino Uno + LCD Keypad Shield)
+// CONTROL PRELIMINAR v0.2 - nevera Samsung (hibrido placa DA41-00022A + Arduino Uno + LCD Keypad Shield)
 // Escrito el 13/12/2026 para dejar la nevera funcionando sola unas horas. Sensores SIN calibrar.
 //
 // Que hace:
@@ -195,7 +195,7 @@ void dampInicia() {
   digitalWrite(PIN_DAMP, HIGH);
   tDamp = millis(); vistoAlto = false;
   movimientos++; if (movInt < 15) movInt++;
-  if ((!posConocida || (pos & 1)) && !falloDamp) dEst = D_BUSCA_PULSO;
+  if (!posConocida || (pos & 1)) dEst = D_BUSCA_PULSO;      // siempre se intenta con el reed
   else { dEst = D_TIEMPO; durTiempo = periodo / 2; }
   evalReset();
 }
@@ -203,7 +203,10 @@ void dampInicia() {
 void dampFin(bool porPulso) {
   digitalWrite(PIN_DAMP, LOW);
   unsigned long dur = millis() - tDamp;
-  if (!posConocida) {
+  if (porPulso) falloDamp = false;
+  if (dEst == D_BUSCA_PULSO && !porPulso) {    // no llego el pulso: posicion desconocida, se reintenta mas tarde
+    posConocida = false; pasos = 0;
+  } else if (!posConocida) {
     pos = 0; posConocida = true;
   } else {
     if (porPulso && (pos & 1)) {               // media vuelta por tiempo + resto hasta el pulso = vuelta entera
@@ -212,7 +215,7 @@ void dampFin(bool porPulso) {
     }
     pos = (pos + 1) & 3;
   }
-  dEst = D_QUIETO; tDampFin = millis();
+  dEst = D_QUIETO; tDampFin = millis(); contra = 0;
   if (pasos) pasos--;
   evalReset();
   Serial.print(F("EVT,")); Serial.print(millis() / 1000);
@@ -228,7 +231,7 @@ void dampTarea() {
     else if (millis() - tDamp > DAMP_TIMEOUT) { falloDamp = true; evt(F("FALLO compuerta: sin pulso del reed")); dampFin(false); }
   } else if (dEst == D_TIEMPO) {
     if (millis() - tDamp >= durTiempo) dampFin(false);
-  } else if ((pasos || !posConocida) && millis() - tDampFin > 2000) {
+  } else if ((pasos || !posConocida) && millis() - tDampFin > (falloDamp ? 300000UL : 2000UL)) {   // tras un fallo, reintento a los 5 min
     dampInicia();
   }
 }
@@ -383,7 +386,7 @@ void setup() {
   pinMode(PIN_REED, INPUT_PULLUP);
   Serial.begin(9600);
   lcd.begin(16, 2);
-  lcd.print(F("Nevera v0.1"));
+  lcd.print(F("Nevera v0.2"));
   digitalWrite(PIN_ZUMB, HIGH); delay(80); digitalWrite(PIN_ZUMB, LOW);
 
   unsigned int m; EEPROM.get(EE_MAGIC, m);
@@ -401,7 +404,7 @@ void setup() {
   leerSensores();
   reedUlt = reedEstable = digitalRead(PIN_REED);
   tCompCambio = millis(); tDampFin = millis(); evalReset();
-  Serial.print(F("ARRANQUE nevera_control v0.1, datos guardados: ")); Serial.println(logCnt);
+  Serial.print(F("ARRANQUE nevera_control v0.2, datos guardados: ")); Serial.println(logCnt);
   lcd.clear();
   wdt_enable(WDTO_2S);
 }
