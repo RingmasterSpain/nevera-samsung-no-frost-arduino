@@ -1,4 +1,4 @@
-// CONTROL PRELIMINAR v0.2 - nevera Samsung (hibrido placa DA41-00022A + Arduino Uno + LCD Keypad Shield)
+// CONTROL PRELIMINAR v0.3 - nevera Samsung (hibrido placa DA41-00022A + Arduino Uno + LCD Keypad Shield)
 // Escrito el 13/12/2026 para dejar la nevera funcionando sola unas horas. Sensores SIN calibrar.
 //
 // Que hace:
@@ -10,6 +10,8 @@
 //  - Desescarche: cada 8 h de compresor; resistencia hasta +10 C en el evaporador o 25 min como maximo; 5 min de goteo.
 //  - Registro: cada 10 min guarda un dato en la EEPROM (unas 21 h) y lo envia por el puerto serie (9600).
 //    Enviar la letra L por el puerto serie vuelca el registro completo.
+//  - Ordenes por el puerto serie (v0.3): D fuerza un desescarche, X lo corta, R n / F n cambian la consigna de
+//    nevera (2 a 8) y congelador (-24 a -14) y la guardan, ? muestra la configuracion.
 //  - La luz queda apagada (interruptor de puerta sin conectar).
 //
 // Pantalla, linea 1: F congelador, E evaporador, R nevera (--- = sensor averiado)
@@ -30,10 +32,10 @@ const byte PIN_NTC[3] = {A1, A2, A3};          // congelador, evaporador, nevera
 const float R_PULLUP = 5000.0, NTC_R0 = 5000.0, NTC_B = 3324.0;
 
 // ---- Consignas ----
-const float SET_F = -18.0, HIS_F = 2.0;        // congelador: marcha a -16, paro a -20
-const float SET_R = 3.0, HIS_R = 1.0;          // nevera: abrir a 4, cerrar a 2
-const float R_PIDE_COMP = 5.0;                 // la nevera arranca el compresor por encima de esto
-const float F_MIN_POR_NEVERA = -22.0;          // ...pero sin bajar el congelador de aqui
+float SET_F = -18.0; const float HIS_F = 2.0;        // congelador: marcha a -16, paro a -20
+float SET_R = 3.0; const float HIS_R = 1.0;          // nevera: abrir a 4, cerrar a 2
+#define R_PIDE_COMP (SET_R + 2.0)              // la nevera arranca el compresor por encima de esto
+#define F_MIN_POR_NEVERA (SET_F - 4.0)         // ...pero sin bajar el congelador de aqui
 const float R_ANTIHIELO = 0.0;                 // nevera bajo cero: no arrancar el compresor (salvo congelador caliente)
 
 const unsigned long MIN_OFF = 600000UL, MIN_ON = 600000UL;      // 10 min
@@ -51,7 +53,7 @@ const unsigned long DAMP_TIMEOUT = 30000UL;
 
 // ---- EEPROM ----
 const unsigned int MAGIC = 0x4E31;
-const int EE_MAGIC = 0, EE_HEAD = 2, EE_CNT = 3, EE_SEQ = 4, EE_COMPMIN = 6, EE_NDESC = 8, EE_LOG = 16;
+const int EE_MAGIC = 0, EE_HEAD = 2, EE_CNT = 3, EE_SEQ = 4, EE_COMPMIN = 6, EE_NDESC = 8, EE_SETR = 10, EE_SETF = 11, EE_LOG = 16;
 const byte LOG_N = 126;
 struct Reg { unsigned int seq; int8_t f, e, r; byte flags, marcha, mov; };   // 8 bytes
 
@@ -64,11 +66,13 @@ bool compOn = false;
 unsigned long tCompCambio = 0;
 unsigned int arranques = 0, compMin = 0, nDesc = 0, seq = 0;
 byte arrInt = 0, marchaInt = 0, movInt = 0, logHead = 0, logCnt = 0;
-bool primerReg = true;
+bool primerReg = true, descForzado = false;
 
 enum { NORMAL, D_ESPERA, D_CALOR, D_GOTEO };
 byte fase = NORMAL;
-unsigned long tFase = 0;
+unsigned long tFase = 0, tResOn = 0;
+float fIniDesc = 0, eIniDesc = 0;
+bool subeVisto = false;
 
 enum { D_QUIETO, D_BUSCA_PULSO, D_TIEMPO };
 byte dEst = D_QUIETO, pos = 0, pasos = 0, contra = 0;
@@ -161,23 +165,36 @@ void guardaCabecera() {
 void descTarea() {
   switch (fase) {
     case NORMAL:
-      if (compMin >= DESC_CADA_MIN && (!compOn || millis() - tCompCambio >= MIN_ON)) {
+      if (descForzado || (compMin >= DESC_CADA_MIN && (!compOn || millis() - tCompCambio >= MIN_ON))) {
+        descForzado = false;
         setComp(false); fase = D_ESPERA; tFase = millis(); evt(F("desescarche: inicio"));
       }
       break;
     case D_ESPERA:
       if (millis() - tFase >= DESC_PAUSA) {
+        fase = D_CALOR; tFase = millis(); tResOn = millis();
+        fIniDesc = temp[0]; eIniDesc = temp[1]; subeVisto = false;
         if (!compOn) digitalWrite(PIN_DESC, HIGH);
-        fase = D_CALOR; tFase = millis();
+        evt(F("desescarche: resistencia ON"));
       }
       break;
     case D_CALOR: {
+      unsigned long dur = millis() - tFase;
       unsigned long mx = fallo[1] ? DESC_MAX_SIN_SENSOR : DESC_MAX;
-      if ((!fallo[1] && temp[1] >= DESC_FIN_TEMP) || millis() - tFase >= mx) {
+      // Salvaguardas: termina si CUALQUIERA de las dos sondas del congelador llega a +10 (por si estan cambiadas),
+      // y corta si a los 8 min ninguna ha subido 2 grados (resistencia o sonda averiada) o si fallan las dos.
+      bool finTemp = (!fallo[1] && temp[1] >= DESC_FIN_TEMP) || (!fallo[0] && temp[0] >= DESC_FIN_TEMP);
+      if ((!fallo[1] && temp[1] >= eIniDesc + 2.0) || (!fallo[0] && temp[0] >= fIniDesc + 2.0)) subeVisto = true;
+      bool noSube = dur >= 480000UL && !subeVisto;
+      bool sinSondas = fallo[0] && fallo[1] && dur >= 60000UL;
+      if (finTemp || dur >= mx || noSube || sinSondas) {
         digitalWrite(PIN_DESC, LOW);
         fase = D_GOTEO; tFase = millis();
-        nDesc++; compMin = 0; guardaCabecera();
-        evt(F("desescarche: fin de resistencia"));
+        compMin = 0;
+        if (noSube) evt(F("FALLO desescarche: ninguna sonda sube en 8 min, resistencia cortada"));
+        else if (sinSondas) evt(F("FALLO desescarche: sin sondas, resistencia cortada"));
+        else { nDesc++; evt(finTemp ? F("desescarche: fin de resistencia por temperatura") : F("desescarche: fin de resistencia por TIEMPO MAXIMO")); }
+        guardaCabecera();
       }
       break;
     }
@@ -379,14 +396,48 @@ void pinta() {
   lcd.print(buf);
 }
 
+// ---------- Ordenes por el puerto serie ----------
+void configSerie() {
+  Serial.print(F("CFG,nevera ")); Serial.print(SET_R, 0); Serial.print(F(",congelador ")); Serial.print(SET_F, 0);
+  Serial.print(F(",fase ")); Serial.print(fase); Serial.print(F(",compMin ")); Serial.print(compMin);
+  Serial.print(F(",desescarches ")); Serial.println(nDesc);
+}
+
+void serieTarea() {
+  if (!Serial.available()) return;
+  char c = Serial.read();
+  if (c == 'L' || c == 'l') vuelcaLog();
+  else if (c == '?') configSerie();
+  else if (c == 'D' || c == 'd') {
+    if (fase == NORMAL) { descForzado = true; evt(F("orden: desescarche forzado")); }
+    else evt(F("orden D ignorada: ya hay un desescarche en curso"));
+  }
+  else if (c == 'X' || c == 'x') {
+    if (fase == D_ESPERA || fase == D_CALOR) {
+      digitalWrite(PIN_DESC, LOW); fase = D_GOTEO; tFase = millis();
+      evt(F("orden: desescarche cortado, pasa a goteo"));
+    }
+    descForzado = false;
+  }
+  else if (c == 'R' || c == 'r' || c == 'F' || c == 'f') {
+    long v = Serial.parseInt();
+    bool esR = (c == 'R' || c == 'r');
+    if (esR && v >= 2 && v <= 8) { SET_R = v; EEPROM.update(EE_SETR, (byte)(int8_t)v); }
+    else if (!esR && v >= -24 && v <= -14) { SET_F = v; EEPROM.update(EE_SETF, (byte)(int8_t)v); }
+    else { Serial.println(F("ERR,consigna fuera de rango")); return; }
+    evt(F("orden: consigna cambiada"));
+    configSerie();
+  }
+}
+
 // ---------- Arranque ----------
 void setup() {
   const byte salidas[5] = {PIN_COMP, PIN_DESC, PIN_DAMP, PIN_LUZ, PIN_ZUMB};
   for (byte i = 0; i < 5; i++) { digitalWrite(salidas[i], LOW); pinMode(salidas[i], OUTPUT); }
   pinMode(PIN_REED, INPUT_PULLUP);
-  Serial.begin(9600);
+  Serial.begin(9600); Serial.setTimeout(300);
   lcd.begin(16, 2);
-  lcd.print(F("Nevera v0.2"));
+  lcd.print(F("Nevera v0.3"));
   digitalWrite(PIN_ZUMB, HIGH); delay(80); digitalWrite(PIN_ZUMB, LOW);
 
   unsigned int m; EEPROM.get(EE_MAGIC, m);
@@ -399,12 +450,16 @@ void setup() {
   if (logHead >= LOG_N || logCnt > LOG_N) { logHead = 0; logCnt = 0; }
   EEPROM.get(EE_SEQ, seq); EEPROM.get(EE_COMPMIN, compMin); EEPROM.get(EE_NDESC, nDesc);
   if (compMin > 2000) compMin = 0;
+  int8_t cr = (int8_t)EEPROM.read(EE_SETR), cf = (int8_t)EEPROM.read(EE_SETF);
+  if (cr >= 2 && cr <= 8) SET_R = cr;
+  if (cf >= -24 && cf <= -14) SET_F = cf;
 
   delay(800);
   leerSensores();
   reedUlt = reedEstable = digitalRead(PIN_REED);
   tCompCambio = millis(); tDampFin = millis(); evalReset();
-  Serial.print(F("ARRANQUE nevera_control v0.2, datos guardados: ")); Serial.println(logCnt);
+  Serial.print(F("ARRANQUE nevera_control v0.3, datos guardados: ")); Serial.println(logCnt);
+  configSerie();
   lcd.clear();
   wdt_enable(WDTO_2S);
 }
@@ -417,9 +472,10 @@ void loop() {
   leerReed();
   dampTarea();
 
-  if (digitalRead(PIN_DESC) && (compOn || fase != D_CALOR)) digitalWrite(PIN_DESC, LOW);   // seguridad resistencia
+  // seguridad resistencia: nunca con el compresor, nunca fuera de su fase, nunca mas del maximo aunque falle la logica
+  if (digitalRead(PIN_DESC) && (compOn || fase != D_CALOR || millis() - tResOn > DESC_MAX + 5000UL)) digitalWrite(PIN_DESC, LOW);
 
-  if (Serial.available()) { char c = Serial.read(); if (c == 'L' || c == 'l') vuelcaLog(); }
+  serieTarea();
 
   if (ahora - t2s >= 2000) {
     t2s = ahora;
