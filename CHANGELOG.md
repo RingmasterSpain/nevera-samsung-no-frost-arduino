@@ -1,0 +1,40 @@
+# Cambios entre versiones
+
+Fechas de 2026. Cada versión corresponde a un commit del repositorio.
+
+## nevera_control (Uno + LCD Keypad Shield)
+
+### v0.4 — 13/12, cargada a las 15:08
+- Temperatura de las sondas según la tabla 502AT del manual de servicio, en lugar de la curva B=3324, que marcaba de más (−20 °C reales se leían −17,8 °C).
+- La comprobación de "la resistencia no calienta" mide la subida desde el mínimo, porque la sonda del evaporador baja unos 2,5 °C al pararse el ventilador.
+
+### v0.3 — 13/12, cargada a las 13:55
+- Órdenes por puerto serie: `D` desescarche forzado, `X` cortarlo, `R n` y `F n` consignas (guardadas en EEPROM), `?` configuración.
+- Salvaguardas del desescarche: fin a +10 °C con cualquiera de las dos sondas del congelador, corte si a los 8 minutos ninguna sube 2 °C, corte si fallan las dos, y tope de tiempo comprobado también en `loop()`.
+- Las consignas dejan de ser constantes.
+
+### v0.2 — 13/12
+- El fallo de compuerta ya no queda enclavado: se reintenta a los 5 minutos y se borra al ver un pulso del reed.
+
+### v0.1 — 13/12
+- Primera versión: compresor por congelador y nevera con tiempos mínimos, compuerta de 4 paradas que aprende cuál enfría, desescarche cada 8 h de compresor, registro en EEPROM y por puerto serie.
+
+## nevera_nano (Nano + Nokia 5110 + un botón)
+
+### v1.2 — 13/12
+- Tabla 502AT del manual de servicio.
+- Primer desescarche tras un apagado a las 4 h de compresor como mucho.
+- Fin del desescarche con cualquiera de las dos sondas del congelador; tope de tiempo también en `loop()`.
+- Aviso "Rev. desescar." si a los 10 minutos ninguna sonda sube 3 °C desde su mínimo (avisa, no corta).
+
+### v1.1 — 13/12
+- Vuelta de mantenimiento de la compuerta cada 2 días sin moverse, en lugar de cada día.
+- Alarma de congelador por encima de −10 °C a la media hora, en lugar de 2 h; no cuenta el desescarche ni los 45 minutos siguientes.
+- Rendimiento comparado mes contra mes anterior, con tope absoluto del 85 % de marcha del compresor.
+
+### v1.0 — 13/12
+- Primera versión, a partir de nevera_control v0.2: pantalla Nokia 5110, botón único con ajuste de consignas, alarma de corte de luz largo, alarmas de temperatura alta y de puerta, compuerta cerrada en el desescarche, desescarche adaptativo, vigilancia de rendimiento, mínimas y máximas de 24 h, corrección de sondas por puerto serie y registro cada 30 minutos sin gastar celdas de cabecera.
+
+## registro_serie.ps1
+- 13/12 (con v0.3): envía al Arduino lo que se escriba en `orden.txt` y borra el archivo.
+- 13/12: primera versión.
