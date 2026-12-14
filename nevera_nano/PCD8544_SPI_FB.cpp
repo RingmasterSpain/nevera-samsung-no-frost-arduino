@@ -34,18 +34,10 @@ void PCD8544_SPI_FB::begin(bool invert, uint8_t vop, uint8_t tempCoef, uint8_t b
 	this->clear();
 }
 
+// Copia local para la nevera: write() anulado para no enlazar una segunda copia de la fuente (el sketch dibuja el texto).
 size_t PCD8544_SPI_FB::write(uint8_t data)
 {
-	// Non-ASCII characters are not supported.
-	if (data < 0x20 || data > 0x7F) return 0;
-	
-	if (this->m_Position + 5 >= BUF_LEN) this->m_Position -= (BUF_LEN - 6);
-	memcpy_P(this->m_Buffer + this->m_Position, ASCII[data - 0x20], 5);
-	this->m_Buffer[this->m_Position+5] = 0x00;
-	this->m_Position += 6;
-	if (this->m_Position >= BUF_LEN) this->m_Position -= BUF_LEN;
-	//this->m_Position %= BUF_LEN;
-	return 1;
+	return 0;
 }
 
 void PCD8544_SPI_FB::clear(bool render)

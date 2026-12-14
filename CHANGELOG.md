@@ -27,6 +27,17 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 
 ## nevera_nano (Nano + Nokia 5110 + un botón)
 
+### v1.4 — 14/12 (compilada; pendiente de cargar en el Nano)
+- Puerta abierta: 1 pitido a los 2 minutos, 2 a los 3… hasta 5 pitidos cada minuto.
+- Fallos graves: la luz de la pantalla parpadea 3 veces cada minuto hasta confirmarlos con una pulsación larga.
+- Avisos nuevos: nevera bajo cero, relé pegado, marcha de 8 h sin parar y "Hubo T. alta" con la máxima del congelador guardada.
+- Historial de los 3 últimos fallos en la EEPROM, con su página.
+- "Espera M:SS": cuenta atrás del bloqueo de rearranque.
+- Desescarche fallido: se decide al final (fin por tiempo con el evaporador bajo cero), porque sin resistencia las sondas suben solas unos 0,4 °C/min.
+- Las tres sondas comparten el texto "Err.sonda"; se quita "Boton atascado".
+- Memoria: del 90 % al 86 % pese a lo añadido. Se elimina la segunda copia de la fuente de letras, se sustituyen el rectángulo de la librería y la impresión de decimales por versiones propias, y se acortan los textos del puerto serie (la línea `CFG` pasa a ser solo valores).
+- La EEPROM cambia de formato (se reinicia al cargar esta versión).
+
 ### v1.3 — 13/12
 - Pantallas de arranque con la luz encendida, 5 s cada una: versión, fecha del programa, encendidos y horas totales; después horas de compresor, % de uso, consumo (110 W con el compresor en marcha) y desescarches. También se llega a ellas con pulsaciones cortas.
 - Totales guardados cada hora en la EEPROM: horas encendido, minutos de compresor y número de encendidos.
