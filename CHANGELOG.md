@@ -27,7 +27,12 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 
 ## nevera_nano (Nano + Nokia 5110 + un botón)
 
-### v1.4 — 14/12 (compilada; pendiente de cargar en el Nano)
+### v1.4 — 14/12 (cargada en el Nano, en el banco; sin probar en la nevera)
+- Primera carga y prueba en el Nano (14/12) con una cámara USB mirando la pantalla: pantallas de arranque, franja de fallo con texto deslizante, páginas de fallos e historial y parpadeo de la luz comprobados.
+- Franja de fallo: el texto empieza un punto más a la derecha (la primera letra se confundía con el borde).
+- Mínimas/máximas: de 10 °C en adelante se muestran sin decimal para que la línea quepa.
+- Órdenes de prueba por el puerto serie: `B` luz fija, `P` y `G` pulsaciones, `E` fallos simulados.
+- Datos guardados reiniciados (MAGIC 0x4E35) para borrar los fallos de prueba del historial.
 - Puerta abierta: 1 pitido a los 2 minutos, 2 a los 3… hasta 5 pitidos cada minuto.
 - Fallos graves: la luz de la pantalla parpadea 3 veces cada minuto hasta confirmarlos con una pulsación larga.
 - Avisos nuevos: nevera bajo cero, relé pegado, marcha de 8 h sin parar y "Hubo T. alta" con la máxima del congelador guardada.
