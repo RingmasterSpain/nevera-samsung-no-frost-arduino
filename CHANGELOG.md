@@ -34,8 +34,8 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 - Historial de los 3 últimos fallos en la EEPROM, con su página.
 - "Espera M:SS": cuenta atrás del bloqueo de rearranque.
 - Desescarche fallido: se decide al final (fin por tiempo con el evaporador bajo cero), porque sin resistencia las sondas suben solas unos 0,4 °C/min.
-- Las tres sondas comparten el texto "Err.sonda"; se quita "Boton atascado".
-- Memoria: del 90 % al 86 % pese a lo añadido. Se elimina la segunda copia de la fuente de letras, se sustituyen el rectángulo de la librería y la impresión de decimales por versiones propias, y se acortan los textos del puerto serie (la línea `CFG` pasa a ser solo valores).
+- Textos de fallo completos ("Error resistencia desescarche", "Congelador >-10C"…): en la pantalla principal pasan letra a letra por la franja negra; en las páginas de fallos e historial salen fijos, partidos en líneas, uno por pantalla. Las tres sondas comparten "Error sonda"; se quita "Boton atascado".
+- Memoria: 89 %, algo menos que antes pese a todo lo añadido. Se elimina la segunda copia de la fuente de letras, se sustituyen el rectángulo de la librería y la impresión de decimales por versiones propias, y se acortan los textos del puerto serie (la línea `CFG` pasa a ser solo valores).
 - La EEPROM cambia de formato (se reinicia al cargar esta versión).
 
 ### v1.3 — 13/12

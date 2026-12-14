@@ -15,19 +15,19 @@ La última línea alterna el aviso con "Pulsac. larga" y "para anular". Si hay o
 
 ## Fallos graves
 
-Se muestran en la última línea, en negativo. Al aparecer suenan 2 pitidos cortos y **la luz de la pantalla parpadea 3 veces cada minuto** hasta confirmarlos con una pulsación larga. Confirmar no borra el mensaje: sigue visible mientras dure la causa. Si el fallo desaparece y vuelve, avisa de nuevo.
+Se muestran en la última línea, en una franja negra. Si el texto no cabe en las 14 letras de la línea, pasa letra a letra (unas 3 por segundo, con una pausa al principio y al final). Al aparecer suenan 2 pitidos cortos y **la luz de la pantalla parpadea 3 veces cada minuto** hasta confirmarlos con una pulsación larga. Confirmar no borra el mensaje: sigue visible mientras dure la causa. Si el fallo desaparece y vuelve, avisa de nuevo.
 
 | Mensaje | Qué lo causa | Cuándo desaparece |
 |---|---|---|
-| **Err.sonda cong** | Sonda del congelador abierta, en corto o fuera de rango (5 lecturas malas seguidas). El compresor pasa a 20 min sí / 20 no | Al volver a leer bien |
-| **Err.sonda nev** | Lo mismo en la sonda de la nevera. La compuerta repite el ciclo aprendido | Al volver a leer bien |
-| **Err.sonda evap** | Lo mismo en la sonda del evaporador. El desescarche pasa a tiempo fijo | Al volver a leer bien |
-| **Compuerta/reed** | El motor de la compuerta gira 30 s y no llega el pulso del reed. Reintenta cada 5 minutos | Al recibir un pulso |
-| **Congel. >-10C** | Congelador por encima de −10 °C durante media hora. No cuenta durante el desescarche, los 45 minutos siguientes ni las 6 horas tras un encendido. Además pita 3 veces cada hora hasta confirmarlo | Al bajar de −12 °C |
+| **Error sonda congelador** | Sonda del congelador abierta, en corto o fuera de rango (5 lecturas malas seguidas). El compresor pasa a 20 min sí / 20 no | Al volver a leer bien |
+| **Error sonda nevera** | Lo mismo en la sonda de la nevera. La compuerta repite el ciclo aprendido | Al volver a leer bien |
+| **Error sonda evaporador** | Lo mismo en la sonda del evaporador. El desescarche pasa a tiempo fijo | Al volver a leer bien |
+| **Error compuerta** | El motor de la compuerta gira 30 s y no llega el pulso del reed. Reintenta cada 5 minutos | Al recibir un pulso |
+| **Congelador >-10C** | Congelador por encima de −10 °C durante media hora. No cuenta durante el desescarche, los 45 minutos siguientes ni las 6 horas tras un encendido. Además pita 3 veces cada hora hasta confirmarlo | Al bajar de −12 °C |
 | **Nevera >10C** | Nevera por encima de 10 °C durante dos horas (tampoco en las 6 horas tras un encendido). Pita 3 veces cada hora hasta confirmarlo | Al bajar de 8 °C |
-| **Resist.desesc.** | El desescarche acaba por tiempo máximo (25 minutos) con el evaporador todavía bajo cero: la resistencia no calienta | Tras un desescarche que termine por temperatura |
-| **Compr.no enfr.** | 30 minutos de compresor en marcha y el evaporador ni ha bajado 3 °C ni está por debajo de −10 °C | Cuando el evaporador baja |
-| **Rele pegado?** | Compresor ordenado a paro desde hace 20 minutos y el congelador 8 °C por debajo de la consigna: sigue enfriando | Al arrancar el compresor o subir la temperatura |
+| **Error resistencia desescarche** | El desescarche acaba por tiempo máximo (25 minutos) con el evaporador todavía bajo cero: la resistencia no calienta | Tras un desescarche que termine por temperatura |
+| **Compresor no enfria** | 30 minutos de compresor en marcha y el evaporador ni ha bajado 3 °C ni está por debajo de −10 °C | Cuando el evaporador baja |
+| **Rele compresor pegado** | Compresor ordenado a paro desde hace 20 minutos y el congelador 8 °C por debajo de la consigna: sigue enfriando | Al arrancar el compresor o subir la temperatura |
 
 ## Avisos (no graves)
 
@@ -36,14 +36,14 @@ Mismo sitio en pantalla y 2 pitidos al aparecer (salvo donde se indica), pero si
 | Mensaje | Qué lo causa | Cuándo desaparece |
 |---|---|---|
 | **Nevera <0C** | Nevera bajo cero durante media hora. El programa ya impide arrancar el compresor en ese caso | Al subir de 1 °C |
-| **Desesc. largo** | El desescarche acaba por tiempo máximo con el evaporador sobre cero pero sin llegar a +10 °C: mucho hielo o resistencia floja | Tras un desescarche que termine por temperatura |
-| **Posible hielo** | Una posición de la compuerta que antes enfriaba la nevera deja de enfriarla, con el congelador frío | Cuando vuelve a enfriar, o tras un desescarche completo |
-| **Rendim. bajo** | Al cerrar un mes, el compresor ha trabajado un 25 % más que el mes anterior (y al menos 8 puntos más), o más del 85 % del tiempo | En la siguiente comparación mensual |
-| **Marcha larga** | 8 horas de compresor sin parar. Sin pitido | Al parar el compresor |
-| **Hubo T. alta** | Hubo alarma de temperatura alta en el congelador y ya pasó. La máxima alcanzada se ve en la página FALLOS ("Max cong −6C"). Sin pitido | Pulsación larga (borra también la máxima) |
+| **Desescarche largo** | El desescarche acaba por tiempo máximo con el evaporador sobre cero pero sin llegar a +10 °C: mucho hielo o resistencia floja | Tras un desescarche que termine por temperatura |
+| **Posible hielo en evaporador** | Una posición de la compuerta que antes enfriaba la nevera deja de enfriarla, con el congelador frío | Cuando vuelve a enfriar, o tras un desescarche completo |
+| **Rendimiento bajo** | Al cerrar un mes, el compresor ha trabajado un 25 % más que el mes anterior (y al menos 8 puntos más), o más del 85 % del tiempo | En la siguiente comparación mensual |
+| **Compresor 8 h sin parar** | 8 horas de compresor sin parar. Sin pitido | Al parar el compresor |
+| **Hubo temperatura alta** | Hubo alarma de temperatura alta en el congelador y ya pasó. El texto incluye la máxima alcanzada ("…, max -6C"). Sin pitido | Pulsación larga (borra también la máxima) |
 | **Puerta abierta** | Puerta abierta más de 2 minutos. 1 pitido a los 2 minutos, 2 a los 3, 3 a los 4, 4 a los 5 y 5 pitidos cada minuto desde el sexto | Al cerrar |
 
-Si hay varios mensajes a la vez, la línea los alterna cada 2,5 segundos. La página FALLOS lista hasta cuatro, y la de historial guarda los tres últimos fallos con el tiempo transcurrido ("hace 5 h", "hace 3 d"); el historial sobrevive a los apagones.
+Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página FALLOS enseña cada fallo completo y fijo, partido en líneas, uno por pantalla ("FALLO 1 de 3"), alternando cada 3 segundos. La página de historial hace lo mismo con los tres últimos fallos y el tiempo transcurrido ("hace 5 h", "hace 3 d"); el historial sobrevive a los apagones.
 
 ## Mensajes de estado (no son fallos)
 
@@ -74,7 +74,9 @@ Temperaturas → mínimas y máximas de 24 h → fallos → historial → datos 
 
 Cada cambio queda anotado con el tiempo desde el arranque: `FALLO: <mensaje>` al aparecer y `fin: <mensaje>` al desaparecer. La orden `Z n` prueba los sonidos (1 corte de luz, 2 temperatura alta, 3 puerta, 4 fallo nuevo). La orden `?` devuelve una línea `CFG` con, por este orden: consigna de nevera, consigna de congelador, correcciones de las tres sondas, minutos entre desescarches, días, uso del mes anterior, uso de los últimos 30 días, % de compuerta abierta, encendidos, horas totales, minutos de compresor y fallos activos (número cuyos bits siguen el orden de las tablas de arriba).
 
+Los textos van sin acentos ni símbolo de grado porque la fuente de la pantalla no los tiene.
+
 ## Pendiente de ajustar
 
-- El criterio de "Resist.desesc." se basa en una sola prueba (13/12/2026, resistencia cortada): sin calor las sondas suben solas unos 0,4 °C por minuto al parar el ventilador, así que no se puede detectar el fallo por una subida pequeña al principio. Hay que revisarlo con el primer desescarche real de la resistencia nueva.
-- "Rele pegado?" puede saltar un rato si se sube mucho la consigna del congelador de golpe (de −22 a −16 °C).
+- El criterio de "Error resistencia desescarche" se basa en una sola prueba (13/12/2026, resistencia cortada): sin calor las sondas suben solas unos 0,4 °C por minuto al parar el ventilador, así que no se puede detectar el fallo por una subida pequeña al principio. Hay que revisarlo con el primer desescarche real de la resistencia nueva.
+- "Rele compresor pegado" puede saltar un rato si se sube mucho la consigna del congelador de golpe (de −22 a −16 °C).
