@@ -172,24 +172,27 @@ float eArr = 0;                                // evaporador al arrancar el comp
 enum { ER_SF, ER_SR, ER_SE, ER_DAMP, ER_ALTA, ER_NEV, ER_RES, ER_NOENF, ER_RELE,
        ER_NFRIA, ER_DLARGO, ER_HIELO, ER_REND, ER_MARCHA, ER_HUBO, ER_PUERTA, ER_N };
 const unsigned int GRAVES = 0x01FF;
-const char E3[] PROGMEM = "Compuerta/reed";    // el motor gira 30 s y no llega el pulso del reed
-const char E4[] PROGMEM = "Congel. >-10C";     // media hora por encima de -10
-const char E5[] PROGMEM = "Nevera >10C";       // dos horas por encima de 10
-const char E6[] PROGMEM = "Resist.desesc.";    // el desescarche acaba por tiempo con el evaporador bajo cero
-const char E7[] PROGMEM = "Compr.no enfr.";    // 30 min de compresor y el evaporador no baja
-const char E8[] PROGMEM = "Rele pegado?";      // compresor parado 20 min y el congelador 8 grados bajo la consigna
-const char E9[] PROGMEM = "Nevera <0C";        // media hora bajo cero
-const char E10[] PROGMEM = "Desesc. largo";    // el desescarche acaba por tiempo, sobre cero pero sin llegar a +10
-const char E11[] PROGMEM = "Posible hielo";    // una parada que enfriaba la nevera ya no la enfria
-const char E12[] PROGMEM = "Rendim. bajo";     // el compresor trabaja mucho mas que el mes anterior
-const char E13[] PROGMEM = "Marcha larga";     // 8 h de compresor sin parar
-const char E14[] PROGMEM = "Hubo T. alta";     // hubo alarma de temperatura y ya paso; la maxima esta en la pagina FALLOS
-const char E15[] PROGMEM = "Puerta abierta";   // mas de 2 min
+// Textos completos (sin acentos: la fuente no los tiene). En la pantalla principal pasan letra a letra por la franja negra.
+const char E3[] PROGMEM = "Error compuerta";              // el motor gira 30 s y no llega el pulso del reed
+const char E4[] PROGMEM = "Congelador >-10C";             // media hora por encima de -10
+const char E5[] PROGMEM = "Nevera >10C";                  // dos horas por encima de 10
+const char E6[] PROGMEM = "Error resistencia desescarche"; // el desescarche acaba por tiempo con el evaporador bajo cero
+const char E7[] PROGMEM = "Compresor no enfria";          // 30 min de compresor y el evaporador no baja
+const char E8[] PROGMEM = "Rele compresor pegado";        // compresor parado 20 min y el congelador 8 grados bajo la consigna
+const char E9[] PROGMEM = "Nevera <0C";                   // media hora bajo cero
+const char E10[] PROGMEM = "Desescarche largo";           // el desescarche acaba por tiempo, sobre cero pero sin llegar a +10
+const char E11[] PROGMEM = "Posible hielo en evaporador"; // una parada que enfriaba la nevera ya no la enfria
+const char E12[] PROGMEM = "Rendimiento bajo";            // el compresor trabaja mucho mas que el mes anterior
+const char E13[] PROGMEM = "Compresor 8 h sin parar";
+const char E14[] PROGMEM = "Hubo temperatura alta";       // hubo alarma de temperatura y ya paso
+const char E15[] PROGMEM = "Puerta abierta";              // mas de 2 min
 const char* const ERR_TXT[] PROGMEM = {E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15};
+const byte ERR_LEN = 40;                                  // tamano del bufer para un texto de fallo
 
-void errNombre(char* b, byte i) {              // texto del fallo i; las tres sondas comparten "Err.sonda "
-  if (i < 3) { strcpy_P(b, PSTR("Err.sonda ")); strcat_P(b, i == 0 ? PSTR("cong") : (i == 1 ? PSTR("nev") : PSTR("evap"))); }
+void errNombre(char* b, byte i, bool conMax = true) {     // texto del fallo i; las tres sondas comparten "Error sonda "
+  if (i < 3) { strcpy_P(b, PSTR("Error sonda ")); strcat_P(b, i == 0 ? PSTR("congelador") : (i == 1 ? PSTR("nevera") : PSTR("evaporador"))); }
   else strcpy_P(b, (PGM_P)pgm_read_word(&ERR_TXT[i - 3]));
+  if (conMax && (i == ER_ALTA || i == ER_HUBO) && maxAl != -128) snprintf_P(b + strlen(b), 12, PSTR(", max %dC"), maxAl);
 }
 
 // Pantalla y boton
@@ -644,9 +647,9 @@ void erroresTarea() {                          // cada 2 s: reune los fallos act
   if (huboAlta) e |= BIT(ER_HUBO);
   if (puertaAb && millis() - tPuerta >= PUERTA_PITA) e |= BIT(ER_PUERTA);
   unsigned int cambio = e ^ errores, nuevos = e & ~errores & ~(BIT(ER_HUBO) | BIT(ER_PUERTA));
-  char b[16];
+  char b[ERR_LEN];
   for (byte i = 0; i < ER_N; i++) if (cambio >> i & 1) {
-    errNombre(b, i);
+    errNombre(b, i, false);
     Serial.print(F("EVT,")); Serial.print(millis() / 1000);
     Serial.print((e >> i & 1) ? F(",FALLO: ") : F(",fin: ")); Serial.println(b);
     if (nuevos >> i & 1) {                     // historial: el mas reciente primero
@@ -798,14 +801,24 @@ void pintaMain() {
   }
   else snprintf_P(b, 15, PSTR("Reposo %um"), m);
   texto(0, 32, b);
-  if (errores) {                               // fallos: en negativo, alternando cada 2,5 s si hay varios
+  if (errores) {                               // fallos: franja negra; el texto largo pasa letra a letra
+    static byte ord = 0, mqPos = 0, mqEsp = 0;
+    char e[ERR_LEN];
     byte n = 0, i;
     for (i = 0; i < ER_N; i++) if (errores >> i & 1) n++;
-    byte k = (millis() / 2500) % n;
+    if (ord >= n) { ord = 0; mqPos = 0; mqEsp = 0; }
+    byte k = ord;
     for (i = 0; i < ER_N; i++) if (errores >> i & 1) { if (!k) break; k--; }
-    errNombre(b, i);
+    errNombre(e, i);
+    byte len = strlen(e), fin = len > 14 ? len - 14 : 0;
+    if (mqPos > fin) mqPos = fin;
+    e[mqPos + 14] = 0;
     barra(39, 9);
-    texto(0, 40, b, 1, false);
+    texto(0, 40, e + mqPos, 1, false);
+    if (mqPos == 0 && mqEsp < 5) mqEsp++;      // pausa al principio (1,5 s)
+    else if (mqPos < fin) mqPos++;             // avanza una letra en cada refresco
+    else if (mqEsp < 10) mqEsp++;              // pausa al final
+    else { mqPos = 0; mqEsp = 0; ord++; }      // siguiente fallo
     return;
   }
   PGM_P n;
@@ -856,31 +869,48 @@ void titulo(PGM_P s) {                         // barra negra con el texto centr
   textoP((84 - strlen_P(s) * 6) / 2, 1, s, false);
 }
 
-void pintaErr() {
-  char b[16];
-  byte n = 0;
-  for (byte i = 0; i < ER_N; i++) if (errores >> i & 1) { if (n < 4) { errNombre(b, i); texto(0, 10 + n * 8, b); } n++; }
-  if (maxAl != -128) { snprintf_P(b, 15, PSTR("Max cong %dC"), maxAl); texto(0, 42, b); }
-  snprintf_P(b, 15, PSTR("FALLOS: %u"), n);
-  barra(0, 9);
-  texto((84 - strlen(b) * 6) / 2, 1, b, 1, false);
-  if (!n) textoP(12, 22, PSTR("Sin fallos"));
+void textoPartido(byte y, char* s) {           // escribe s en lineas de 14 letras, cortando por los espacios
+  while (*s) {
+    byte n = strlen(s);
+    if (n > 14) { n = 14; while (n && s[n] != ' ') n--; if (!n) n = 14; }
+    char c = s[n]; s[n] = 0; texto(0, y, s); s[n] = c;
+    s += n; if (*s == ' ') s++;
+    y += 8;
+  }
 }
 
-void pintaHist() {                             // los 3 ultimos fallos y cuanto hace de cada uno
-  char b[16];
-  bool hay = false;
-  for (byte k = 0; k < HIST_N; k++) {
-    byte c = EEPROM.read(EE_HIST + k * 3);
-    unsigned int h; EEPROM.get(EE_HIST + k * 3 + 1, h);
-    if (c >= ER_N) continue;
-    hay = true;
-    errNombre(b, c); texto(0, k * 16, b);
-    unsigned int d = (unsigned int)hTot - h;
-    snprintf_P(b, 15, d < 48 ? PSTR("  hace %u h") : PSTR("  hace %u d"), d < 48 ? d : d / 24);
-    texto(0, k * 16 + 8, b);
-  }
-  if (!hay) textoP(3, 20, PSTR("Sin historial"));
+void cabecera(PGM_P f, byte a, byte b) {       // titulo en negativo con dos numeros
+  char t[16];
+  snprintf_P(t, 15, f, a, b);
+  barra(0, 9);
+  texto((84 - strlen(t) * 6) / 2, 1, t, 1, false);
+}
+
+void pintaErr() {                              // un fallo por pantalla, texto completo; alterna cada 3 s
+  char b[ERR_LEN];
+  byte n = 0, i;
+  for (i = 0; i < ER_N; i++) if (errores >> i & 1) n++;
+  if (!n) { cabecera(PSTR("FALLOS: %u"), 0, 0); textoP(12, 22, PSTR("Sin fallos")); return; }
+  byte k = (millis() / 3000) % n;
+  cabecera(PSTR("FALLO %u de %u"), k + 1, n);
+  for (i = 0; i < ER_N; i++) if (errores >> i & 1) { if (!k) break; k--; }
+  errNombre(b, i);
+  textoPartido(12, b);
+}
+
+void pintaHist() {                             // los 3 ultimos fallos, uno por pantalla, y cuanto hace de cada uno
+  char b[ERR_LEN];
+  byte n = 0;
+  while (n < HIST_N && EEPROM.read(EE_HIST + n * 3) < ER_N) n++;
+  if (!n) { cabecera(PSTR("ANTERIORES: %u"), 0, 0); textoP(3, 22, PSTR("Sin historial")); return; }
+  byte k = (millis() / 3000) % n;
+  cabecera(PSTR("ANTERIOR %u/%u"), k + 1, n);
+  unsigned int h; EEPROM.get(EE_HIST + k * 3 + 1, h);
+  errNombre(b, EEPROM.read(EE_HIST + k * 3), false);
+  textoPartido(12, b);
+  unsigned int d = (unsigned int)hTot - h;
+  snprintf_P(b, 15, d < 48 ? PSTR("hace %u h") : PSTR("hace %u d"), d < 48 ? d : d / 24);
+  texto(0, 40, b);
 }
 
 void pintaInfo1() {                            // datos generales
@@ -1045,7 +1075,7 @@ void loop() {
     if (flipPend && dEst == D_QUIETO && !pasos && posConocida) { planifica(true); flipPend = false; }
     else planifica(false);
   }
-  if (ahora - tPinta >= 500) { tPinta = ahora; pinta(); }
+  if (ahora - tPinta >= 300) { tPinta = ahora; pinta(); }
   if (ahora - tMin >= 60000UL) { tMin += 60000UL; minutoTarea(); }
   if (ahora - tEst >= 10000UL) { tEst = ahora; estadoSerie(); }
   if (ahora - tLog >= 1800000UL || (primerReg && ahora > 20000UL)) { tLog = ahora; guardaReg(); }
