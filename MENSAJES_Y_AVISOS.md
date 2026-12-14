@@ -72,7 +72,7 @@ Temperaturas → mínimas y máximas de 24 h → fallos → historial → datos 
 
 ## Puerto serie
 
-Cada cambio queda anotado con el tiempo desde el arranque: `FALLO: <mensaje>` al aparecer y `fin: <mensaje>` al desaparecer. La orden `Z n` prueba los sonidos (1 corte de luz, 2 temperatura alta, 3 puerta, 4 fallo nuevo). La orden `?` devuelve una línea `CFG` con, por este orden: consigna de nevera, consigna de congelador, correcciones de las tres sondas, minutos entre desescarches, días, uso del mes anterior, uso de los últimos 30 días, % de compuerta abierta, encendidos, horas totales, minutos de compresor y fallos activos (número cuyos bits siguen el orden de las tablas de arriba).
+Cada cambio queda anotado con el tiempo desde el arranque: `FALLO: <mensaje>` al aparecer y `fin: <mensaje>` al desaparecer. La orden `Z n` prueba los sonidos (1 corte de luz, 2 temperatura alta, 3 puerta, 4 fallo nuevo). Para pruebas en el banco: `B 1` deja fija la luz de la pantalla (`B 0` la devuelve a lo normal), `P` equivale a una pulsación corta, `G` a una larga y `E n` simula los fallos cuyos bits forman el número n (`E 0` los quita). La orden `?` devuelve una línea `CFG` con, por este orden: consigna de nevera, consigna de congelador, correcciones de las tres sondas, minutos entre desescarches, días, uso del mes anterior, uso de los últimos 30 días, % de compuerta abierta, encendidos, horas totales, minutos de compresor y fallos activos (número cuyos bits siguen el orden de las tablas de arriba).
 
 Los textos van sin acentos ni símbolo de grado porque la fuente de la pantalla no los tiene.
 

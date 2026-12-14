@@ -47,6 +47,8 @@
 // PUERTO SERIE: Z n prueba un sonido (1 corte de luz, 2 temperatura alta, 3 puerta, 4 fallo nuevo)
 // PUERTO SERIE: L vuelca el registro | ? muestra la configuracion | K n v  corrige la sonda n (0 cong, 1 evap, 2 nev)
 //               en v decimas de grado (ej. "K 2 -5" resta 0,5 C a la nevera).
+// PRUEBAS:      B 1 deja fija la luz de la pantalla (B 0 normal) | P pulsacion corta | G pulsacion larga
+//               E mascara simula fallos (bits en el orden de la lista de fallos; E 0 los quita).
 
 #include <SPI.h>
 #include <EEPROM.h>
@@ -100,7 +102,7 @@ const byte NEV_FRIA_MIN = 30;                         // nevera bajo cero media 
 const unsigned int RELE_MIN = 20, MARCHA_MAX = 480;   // rele pegado: 20 min parado y sigue bajando; marcha larga: 8 h seguidas
 
 // ---- EEPROM ----
-const unsigned int MAGIC = 0x4E34;
+const unsigned int MAGIC = 0x4E35;
 const int EE_MAGIC = 0, EE_COMPMIN = 2, EE_NDESC = 4, EE_SETR = 6, EE_SETF = 7, EE_OFS = 8, EE_ALNIV = 11, EE_ALTEMP = 12,
           EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_HTOT = 22, EE_CTOT = 26, EE_NENC = 30, EE_USO = 32, EE_LOG = 64, EE_HIST = 864;   // historial: 3 fallos de 3 bytes (codigo y hora)
 const byte LOG_N = 100, USO_N = 30, HIST_N = 3;
@@ -627,6 +629,7 @@ void minutoTarea() {
 }
 
 // ---------- Fallos ----------
+unsigned int errPrueba = 0;                    // orden E mascara del puerto serie: fallos simulados (pruebas de pantalla)
 void erroresTarea() {                          // cada 2 s: reune los fallos activos y avisa de los cambios
   if (compOn && !fallo[1]) {                   // el evaporador tiene que bajar con el compresor en marcha
     if (temp[1] < -10.0 || temp[1] < eArr - 3.0) noEnfria = false;
@@ -649,6 +652,7 @@ void erroresTarea() {                          // cada 2 s: reune los fallos act
   if (marchaLarga) e |= BIT(ER_MARCHA);
   if (huboAlta) e |= BIT(ER_HUBO);
   if (puertaAb && millis() - tPuerta >= PUERTA_PITA) e |= BIT(ER_PUERTA);
+  e |= errPrueba;
   unsigned int cambio = e ^ errores, nuevos = e & ~errores & ~(BIT(ER_HUBO) | BIT(ER_PUERTA));
   char b[ERR_LEN];
   for (byte i = 0; i < ER_N; i++) if (cambio >> i & 1) {
@@ -665,6 +669,7 @@ void erroresTarea() {                          // cada 2 s: reune los fallos act
 }
 
 // ---------- Puerta y luz ----------
+bool luzFija = false;                          // orden B 1 del puerto serie: luz de la pantalla siempre encendida (pruebas)
 void puertaTarea() {                           // se llama cada 50 ms
   bool ab = digitalRead(PIN_PUERTA) == PUERTA_ABIERTA;
   if (ab == puertaUlt) { if (puertaCnt < 3) puertaCnt++; } else { puertaCnt = 0; puertaUlt = ab; }
@@ -681,7 +686,7 @@ void puertaTarea() {                           // se llama cada 50 ms
       zRest = 0; bip(n > 5 ? 5 : n); proxPito += 60000UL;
     }
   }
-  bool luz = millis() - tLuzLcd < LCD_LUZ_T;
+  bool luz = luzFija || millis() - tLuzLcd < LCD_LUZ_T;
   if (errores & GRAVES & ~ackMask) {           // fallo grave sin confirmar: 3 parpadeos de la luz cada minuto
     unsigned long f = millis() % 60000UL;
     if (f < 1800 && (f / 300) % 2 == 0) luz = !luz;
@@ -784,7 +789,8 @@ void fTemp(char* d, byte i, bool decimal) {    // texto de la temperatura de la 
 
 void fMedio(char* d, int8_t h) {               // medios grados a texto con un decimal
   int v = h * 5;
-  snprintf_P(d, 7, PSTR("%s%d.%d"), v < 0 ? "-" : "", abs(v) / 10, abs(v) % 10);
+  if (abs(v) >= 100) snprintf_P(d, 7, PSTR("%d"), v / 10);          // de 10 grados en adelante, sin decimal: cabe en la linea
+  else snprintf_P(d, 7, PSTR("%s%d.%d"), v < 0 ? "-" : "", abs(v) / 10, abs(v) % 10);
 }
 
 void pintaMain() {
@@ -817,7 +823,7 @@ void pintaMain() {
     if (mqPos > fin) mqPos = fin;
     e[mqPos + 14] = 0;
     barra(39, 9);
-    texto(0, 40, e + mqPos, 1, false);
+    texto(1, 40, e + mqPos, 1, false);
     if (mqPos == 0 && mqEsp < 5) mqEsp++;      // pausa al principio (1,5 s)
     else if (mqPos < fin) mqPos++;             // avanza una letra en cada refresco
     else if (mqEsp < 10) mqEsp++;              // pausa al final
@@ -967,6 +973,10 @@ void serieTarea() {
     zRest = 0;
     if (v == 1) bip(6, 100, 400); else if (v == 2) bip(3); else bip(2);
   }
+  else if (c == 'E' || c == 'e') errPrueba = Serial.parseInt(); // pruebas: E mascara simula fallos, E 0 los quita
+  else if (c == 'B' || c == 'b') luzFija = Serial.parseInt();   // pruebas: B 1 luz fija, B 0 normal
+  else if (c == 'P' || c == 'p') pulsaCorta();                  // pruebas: como una pulsacion corta
+  else if (c == 'G' || c == 'g') pulsaLarga();                  // pruebas: como una pulsacion larga
   else if (c == 'K' || c == 'k') {
     long i = Serial.parseInt(), v = Serial.parseInt();
     if (i >= 0 && i <= 2 && v >= -50 && v <= 50) {
