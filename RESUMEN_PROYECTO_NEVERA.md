@@ -7,7 +7,12 @@ Fecha del resumen: 12/12/2026. Pega este archivo al empezar una sesión nueva pa
 - Combi Samsung no-frost, unos 17 años.
 - Placa principal: **DA41-00022A**, micro con etiqueta "COMBI SEMI".
 - Diagrama pegado en la nevera: **DA68-00476C**.
-- Modelos que montan esa placa según tiendas: SR-L3916A, SR-L3928B, RL39SBSW, RL36SBSW (el modelo exacto de esta nevera no está confirmado).
+- **Etiqueta de la nevera** (14/12/2026):
+  - Modelo: **SR-L3916B**
+  - BOM name: **SL39WJ2/XES**
+  - Compresor: **DK4A1Q-L1U**
+  - Alimentación: 230 V / 50 Hz
+- Otros modelos que montan esa placa según tiendas: SR-L3916A, SR-L3928B, RL39SBSW, RL36SBSW.
 - Le falta la placa de botones/luces ("PANEL PCB", conector CN50); funcionaba sin ella, sin regulación de temperatura.
 
 ## 2. Diagnóstico

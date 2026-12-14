@@ -1,6 +1,7 @@
 # Nevera Samsung no-frost con Arduino
 
-Reparación de una nevera combi Samsung no-frost (placa **DA41-00022A**) sustituyendo el
+Reparación de una nevera combi Samsung no-frost **SR-L3916B** (BOM SL39WJ2/XES, compresor
+DK4A1Q-L1U, placa **DA41-00022A**) sustituyendo el
 microcontrolador averiado por un Arduino. Se conservan de la placa original los relés, el
 driver IC04 y la fuente de 12 V; el Arduino lee las sondas y manda los relés.
 
