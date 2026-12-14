@@ -25,7 +25,7 @@ Se muestran en la última línea, en una franja negra. Si el texto no cabe en la
 | **Error compuerta** | El motor de la compuerta gira 30 s y no llega el pulso del reed. Reintenta cada 5 minutos | Al recibir un pulso |
 | **Congelador >-10C** | Congelador por encima de −10 °C durante media hora. No cuenta durante el desescarche, los 45 minutos siguientes ni las 6 horas tras un encendido. Además pita 3 veces cada hora hasta confirmarlo | Al bajar de −12 °C |
 | **Nevera >10C** | Nevera por encima de 10 °C durante dos horas (tampoco en las 6 horas tras un encendido). Pita 3 veces cada hora hasta confirmarlo | Al bajar de 8 °C |
-| **Error resistencia desescarche** | El desescarche acaba por tiempo máximo (25 minutos) con el evaporador todavía bajo cero: la resistencia no calienta | Tras un desescarche que termine por temperatura |
+| **Error resistencia desescarche** | El desescarche acaba por tiempo máximo (45 minutos) con el evaporador todavía bajo cero: la resistencia no calienta | Tras un desescarche que termine por temperatura |
 | **Compresor no enfria** | 30 minutos de compresor en marcha y el evaporador ni ha bajado 3 °C ni está por debajo de −10 °C | Cuando el evaporador baja |
 | **Rele compresor pegado** | Compresor ordenado a paro desde hace 20 minutos y el congelador 8 °C por debajo de la consigna: sigue enfriando | Al arrancar el compresor o subir la temperatura |
 

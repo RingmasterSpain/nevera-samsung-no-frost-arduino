@@ -33,6 +33,7 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 - Avisos nuevos: nevera bajo cero, relé pegado, marcha de 8 h sin parar y "Hubo T. alta" con la máxima del congelador guardada.
 - Historial de los 3 últimos fallos en la EEPROM, con su página.
 - "Espera M:SS": cuenta atrás del bloqueo de rearranque.
+- Tiempos de desescarche para la resistencia nueva de 150 W (la original era de 310 W): tope de 45 minutos en vez de 25 (25 sin sonda de evaporador) y umbrales del ajuste automático en 20 y 36 minutos. Estimaciones a revisar con el primer desescarche real.
 - Desescarche fallido: se decide al final (fin por tiempo con el evaporador bajo cero), porque sin resistencia las sondas suben solas unos 0,4 °C/min.
 - Textos de fallo completos ("Error resistencia desescarche", "Congelador >-10C"…): en la pantalla principal pasan letra a letra por la franja negra; en las páginas de fallos e historial salen fijos, partidos en líneas, uno por pantalla. Las tres sondas comparten "Error sonda"; se quita "Boton atascado".
 - Memoria: 89 %, algo menos que antes pese a todo lo añadido. Se elimina la segunda copia de la fuente de letras, se sustituyen el rectángulo de la librería y la impresión de decimales por versiones propias, y se acortan los textos del puerto serie (la línea `CFG` pasa a ser solo valores).

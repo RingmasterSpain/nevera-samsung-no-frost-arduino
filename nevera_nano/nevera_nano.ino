@@ -16,7 +16,7 @@
 //              Se cierra durante el desescarche. Si falla la sonda de la nevera, repite el ciclo aprendido.
 //              Si pasa dos dias sin moverse, da una vuelta completa para que no se pegue.
 //   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Hasta +10 C en cualquiera de las
-//              dos sondas del congelador o 25 min. Tras un apagado, el primero llega como mucho a las 4 h (como el original).
+//              dos sondas del congelador o 45 min (resistencia de 150 W). Tras un apagado, el primero llega como mucho a las 4 h (como el original).
 //   Sondas     temperatura segun la tabla 502AT del manual de servicio.
 //   Alarmas    corte de luz largo (al encender, congelador mucho mas caliente que el ultimo dato guardado): pitido suave
 //              de 3 s y aviso fijo en pantalla una semana; el pitido se repite a la hora y luego a intervalos
@@ -71,7 +71,10 @@ const unsigned long EMERG_ON = 1200000UL, EMERG_OFF = 1200000UL;   // sin sonda 
 // ---- Desescarche ----
 const unsigned int DESC_MIN = 360, DESC_INI = 480, DESC_TOPE = 720;  // minutos de compresor entre desescarches
 const float DESC_FIN_TEMP = 10.0;
-const unsigned long DESC_PAUSA = 5000UL, DESC_MAX = 1500000UL, DESC_MAX_SIN_SENSOR = 720000UL, GOTEO = 300000UL;
+// La resistencia nueva es de 150 W (la original era de 310 W): los tiempos van al doble, mas o menos. Son estimaciones
+// hasta ver el primer desescarche real: tope 45 min (25 sin sonda de evaporador).
+const unsigned long DESC_PAUSA = 5000UL, DESC_MAX = 2700000UL, DESC_MAX_SIN_SENSOR = 1500000UL, GOTEO = 300000UL;
+const unsigned long DESC_LENTO = 2160000UL, DESC_RAPIDO = 1200000UL;   // mas de 36 min: mucho hielo; menos de 20: poco
 
 // ---- Compuerta ----
 const unsigned long ASIENTO = 120000UL, VENTANA = 480000UL;
@@ -338,8 +341,8 @@ void descTarea() {
         if (porTemp) hielo = false;
         if (fallo[1]) descCada = DESC_INI;                         // sin sonda: intervalo fijo
         else if (!porTemp) descCada -= 120;                        // no llego a fundir todo: mucho hielo
-        else if (dur > 1080000UL) descCada -= 60;                  // mas de 18 min
-        else if (dur < 600000UL && compMin >= descCada) descCada += 60;   // menos de 10 min: poco hielo
+        else if (dur > DESC_LENTO) descCada -= 60;                 // tardo mucho: desescarchar antes
+        else if (dur < DESC_RAPIDO && compMin >= descCada) descCada += 60;   // tardo poco: se puede espaciar
         if (descCada < DESC_MIN) descCada = DESC_MIN;
         if (descCada > DESC_TOPE) descCada = DESC_TOPE;
         nDesc++; compMin = 0;
