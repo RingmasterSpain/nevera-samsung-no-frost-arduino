@@ -52,6 +52,7 @@ Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página
 | Estado | Enfriando N m | Compresor en marcha desde hace N minutos |
 | Estado | Reposo N m | Compresor parado, no hace falta frío |
 | Estado | Espera M:SS | Hace falta frío; cuenta atrás de los 10 minutos mínimos de parada |
+| Estado | Preenfriando | Antes de cada desescarche automático: el congelador baja 3 °C por debajo de la consigna (90 minutos como mucho) |
 | Estado | Descongelando | Resistencia de desescarche activa |
 | Estado | Goteo | Los 5 minutos tras el desescarche |
 | Última | Aire abierto / Aire cerrado | Posición de la compuerta de la nevera |

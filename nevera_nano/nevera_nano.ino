@@ -16,7 +16,9 @@
 //              Se cierra durante el desescarche. Si falla la sonda de la nevera, repite el ciclo aprendido.
 //              Si pasa dos dias sin moverse, da una vuelta completa para que no se pegue.
 //   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Hasta +10 C en cualquiera de las
-//              dos sondas del congelador o 45 min (resistencia de 150 W). Tras un apagado, el primero llega como mucho a las 4 h (como el original).
+//              dos sondas del congelador o 45 min (resistencia de 150 W). Antes, preenfriado: congelador 3 C por debajo
+//              de la consigna (90 min como mucho) para que los alimentos aguanten mejor el desescarche.
+//              Tras un apagado, el primero llega como mucho a las 4 h (como el original).
 //   Sondas     temperatura segun la tabla 502AT del manual de servicio.
 //   Alarmas    corte de luz largo (al encender, congelador mucho mas caliente que el ultimo dato guardado): pitido suave
 //              de 3 s y aviso fijo en pantalla una semana; el pitido se repite a la hora y luego a intervalos
@@ -82,6 +84,8 @@ const float DESC_FIN_TEMP = 10.0;
 // La resistencia nueva es de 150 W (la original era de 310 W): los tiempos van al doble, mas o menos. Son estimaciones
 // hasta ver el primer desescarche real: tope 45 min (25 sin sonda de evaporador).
 const unsigned long DESC_PAUSA = 5000UL, DESC_MAX = 2700000UL, DESC_MAX_SIN_SENSOR = 1500000UL, GOTEO = 300000UL;
+const float PRE_DELTA = 3.0;                    // preenfriado: antes de desescarchar, congelador 3 C por debajo de la consigna
+const unsigned long PRE_MAX = 5400000UL;       // ... o como mucho 90 min intentandolo
 const unsigned long DESC_LENTO = 2160000UL, DESC_RAPIDO = 1200000UL;   // mas de 36 min: mucho hielo; menos de 20: poco
 
 // ---- Compuerta ----
@@ -121,7 +125,8 @@ byte malas[3] = {0, 0, 0};
 int8_t ofs[3] = {0, 0, 0};                     // correccion de cada sonda, en decimas de grado
 int8_t setR = 3, setF = -18;
 
-bool compOn = false, quiereComp = false;
+bool compOn = false, quiereComp = false, preenf = false;
+unsigned long tPre = 0;
 unsigned long tCompCambio = 0;
 unsigned int arranques = 0, compMin = 0, nDesc = 0, seq = 0, descCada = DESC_INI;
 byte arrInt = 0, marchaInt = 0, movInt = 0, logHead = 0, logCnt = 0;
@@ -317,7 +322,8 @@ void controlComp() {
     if (!quiereComp && compOn) setComp(false);
     return;
   }
-  bool pideF = compOn ? (temp[0] > setF - HIS_F) : (temp[0] > setF + HIS_F);
+  float sf = preenf ? setF - PRE_DELTA : setF;   // durante el preenfriado la consigna baja 3 C
+  bool pideF = compOn ? (temp[0] > sf - HIS_F) : (temp[0] > sf + HIS_F);
   bool pideR = !fallo[2] && temp[0] > setF - 4.0 && (compOn ? (temp[2] > setR) : (temp[2] > setR + 2.0));
   quiereComp = pideF || pideR;
   if (!fallo[2] && temp[2] < 0.0 && temp[0] < setF + 6.0) quiereComp = false;    // nevera bajo cero
@@ -329,10 +335,18 @@ void controlComp() {
 void descTarea() {
   switch (fase) {
     case NORMAL:
-      if (descForzado || (!sinRes && compMin >= descCada && (!compOn || millis() - tCompCambio >= MIN_ON))) {
-        descForzado = false;
+    {
+      // Preenfriado: al tocar desescarche, primero se baja el congelador 3 C (o 90 min como mucho) para que los
+      // alimentos empiecen con margen. El forzado y el que llega sin sonda de congelador no lo hacen.
+      bool toca = !sinRes && compMin >= descCada;
+      if (!toca) preenf = false;
+      else if (!preenf && !descForzado && !fallo[0]) { preenf = true; tPre = millis(); evt(F("preenfriado: inicio")); }
+      bool listo = !preenf || fallo[0] || temp[0] <= setF - PRE_DELTA || millis() - tPre >= PRE_MAX;
+      if (descForzado || (toca && listo && (!compOn || millis() - tCompCambio >= MIN_ON))) {
+        descForzado = false; preenf = false;
         setComp(false); fase = D_ESPERA; tFase = millis(); evt(F("desescarche: inicio"));
       }
+    }
       break;
     case D_ESPERA:
       if (millis() - tFase >= DESC_PAUSA) {
@@ -844,6 +858,7 @@ void pintaMain() {
   unsigned int m = (millis() - tCompCambio) / 60000UL; if (m > 999) m = 999;
   if (fase == D_GOTEO) strcpy_P(b, PSTR("Goteo"));
   else if (fase != NORMAL) strcpy_P(b, PSTR("Descongelando"));
+  else if (preenf && compOn) strcpy_P(b, PSTR("Preenfriando"));
   else if (compOn) snprintf_P(b, 15, PSTR("Enfriando %um"), m);
   else if (quiereComp) {                       // cuenta atras del bloqueo de rearranque
     unsigned long d = millis() - tCompCambio;
