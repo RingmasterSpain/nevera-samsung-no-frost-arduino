@@ -33,7 +33,7 @@
 //              y desescarches. Despues pasa a las temperaturas. Los totales se guardan cada hora en la EEPROM.
 //   Fallos     cada fallo tiene su mensaje (lista en ERR_TXT y en MENSAJES_Y_AVISOS.md); si hay varios, la ultima linea
 //              (en negativo) los alterna y la pagina FALLOS los lista. Dos pitidos cortos al aparecer uno nuevo.
-//              Con un fallo GRAVE la luz de la pantalla parpadea 3 veces cada minuto hasta confirmarlo con una
+//              Con un fallo GRAVE la luz de la pantalla parpadea 6 s cada minuto (3 s al abrir la puerta) hasta confirmarlo con una
 //              pulsacion larga. Los 3 ultimos fallos quedan en la EEPROM (pagina de historial).
 //   Registro   un dato cada 30 min en la EEPROM (50 h) y por el puerto serie (9600). Estado cada 10 s.
 //
@@ -185,7 +185,7 @@ bool descLargo = false, noEnfria = false, hielo = false, nevCal = false, nevFria
      marchaLarga = false, huboAlta = false, bootAuto = true;
 float eArr = 0;                                // evaporador al arrancar el compresor
 
-// Fallos. Los nueve primeros son GRAVES: la luz de la pantalla parpadea 3 veces cada minuto hasta confirmarlos con el boton.
+// Fallos. Los nueve primeros son GRAVES: la luz de la pantalla parpadea 6 s cada minuto hasta confirmarlos con el boton.
 #define BIT(x) (1U << (x))
 enum { ER_SF, ER_SR, ER_SE, ER_DAMP, ER_ALTA, ER_NEV, ER_RES, ER_NOENF, ER_RELE,
        ER_NFRIA, ER_DLARGO, ER_HIELO, ER_REND, ER_MARCHA, ER_HUBO, ER_PUERTA, ER_N };
@@ -713,9 +713,9 @@ void puertaTarea() {                           // se llama cada 50 ms
     }
   }
   bool luz = luzFija || millis() - tLuzLcd < LCD_LUZ_T;
-  if (errores & GRAVES & ~ackMask) {           // fallo grave sin confirmar: 3 parpadeos de la luz cada minuto
-    unsigned long f = millis() % 60000UL;
-    if (f < 1800 && (f / 300) % 2 == 0) luz = !luz;
+  if (errores & GRAVES & ~ackMask) {           // fallo grave sin confirmar: la luz parpadea 6 s cada minuto;
+    unsigned long m = millis();                // con la puerta abierta, 3 s al abrirla y 3 s cada minuto
+    if ((m % 60000UL < (puertaAb ? 3000U : 6000U) || (puertaAb && d < 3000)) && (m / 300) % 2 == 0) luz = !luz;
   }
   digitalWrite(PIN_LCD_LUZ, luz ? LCD_LUZ_ON : !LCD_LUZ_ON);
 }

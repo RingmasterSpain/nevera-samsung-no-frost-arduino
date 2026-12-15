@@ -31,6 +31,7 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 - Modo sin resistencia automático: si en dos desescarches seguidos el evaporador sube menos de la mitad de lo habitual, deja de hacer desescarches automáticos y mantiene "Error resistencia desescarche". La subida habitual se aprende de los desescarches que terminan por temperatura. Se quita solo cuando un desescarche forzado calienta, o a mano (ajuste "Resistencia" u orden `H 1`).
 - Botón: cada pulsación corta enciende la luz y pasa página (antes la primera solo encendía). Ajuste con 5 s (antes 1,5 s) y 5 s para pasar al parámetro siguiente: nevera → congelador → resistencia SI/NO → guardar. Desescarche forzado con 20 s (antes 8 s). La confirmación de fallos y la anulación de la alarma siguen en 1,5 s.
 - El ajuste ya no se guarda solo a los 5 s sin tocar, sino a los 30 s.
+- Parpadeo de aviso por fallo grave: 6 segundos cada minuto en vez de 3 destellos; con la puerta abierta, 3 segundos al abrirla y 3 cada minuto.
 - Memoria: 92 %.
 
 ### v1.4 — 14/12 (cargada en el Nano, en el banco; sin probar en la nevera)

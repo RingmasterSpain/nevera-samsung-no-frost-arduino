@@ -15,7 +15,7 @@ La última línea alterna el aviso con "Pulsac. larga" y "para anular". Si hay o
 
 ## Fallos graves
 
-Se muestran en la última línea, en una franja negra. Si el texto no cabe en las 14 letras de la línea, pasa letra a letra (unas 3 por segundo, con una pausa al principio y al final). Al aparecer suenan 2 pitidos cortos y **la luz de la pantalla parpadea 3 veces cada minuto** hasta confirmarlos con una pulsación larga. Confirmar no borra el mensaje: sigue visible mientras dure la causa. Si el fallo desaparece y vuelve, avisa de nuevo.
+Se muestran en la última línea, en una franja negra. Si el texto no cabe en las 14 letras de la línea, pasa letra a letra (unas 3 por segundo, con una pausa al principio y al final). Al aparecer suenan 2 pitidos cortos y **la luz de la pantalla parpadea 6 segundos cada minuto** (con la puerta abierta, 3 segundos al abrirla y 3 cada minuto) hasta confirmarlos con una pulsación larga. Confirmar no borra el mensaje: sigue visible mientras dure la causa. Si el fallo desaparece y vuelve, avisa de nuevo.
 
 | Mensaje | Qué lo causa | Cuándo desaparece |
 |---|---|---|
