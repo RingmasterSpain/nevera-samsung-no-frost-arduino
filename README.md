@@ -13,7 +13,7 @@ driver IC04 y la fuente de 12 V; el Arduino lee las sondas y manda los relés.
 | Carpeta o archivo | Qué es |
 |---|---|
 | `nevera_control/` | Control preliminar para **Arduino Uno + LCD Keypad Shield**. Es el que está funcionando en la nevera. |
-| `nevera_nano/` | Versión definitiva para **Arduino Nano + pantalla Nokia 5110 + un botón**. Compila; pendiente de probar. |
+| `nevera_nano/` | Versión definitiva para **Arduino Nano + pantalla Nokia 5110 + un botón**. Probada en el banco; pendiente de probar en la nevera. |
 | `nevera_test/` | Programa de prueba de cableado (relés, sondas, reed, puerta). |
 | `registro_serie.ps1` | Guarda el puerto serie en un CSV y envía al Arduino las órdenes escritas en `orden.txt`. |
 | `Esquema_cableado_Arduino.svg` | Conexiones entre la placa, el Arduino y el conector de sondas CN30. |
