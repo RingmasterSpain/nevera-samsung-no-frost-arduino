@@ -15,7 +15,7 @@
 //   Compuerta  4 paradas (0 y 2 en el pulso del reed, 1 y 3 media vuelta despues); aprende cuales enfrian mirando la nevera.
 //              Se cierra durante el desescarche. Si falla la sonda de la nevera, repite el ciclo aprendido.
 //              Si pasa dos dias sin moverse, da una vuelta completa para que no se pegue.
-//   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Hasta +10 C en cualquiera de las
+//   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Hasta +15 C en cualquiera de las
 //              dos sondas del congelador o 45 min (resistencia de 150 W). Antes, preenfriado: congelador 3 C por debajo
 //              de la consigna (90 min como mucho) para que los alimentos aguanten mejor el desescarche.
 //              Tras un apagado, el primero llega como mucho a las 4 h (como el original).
@@ -83,7 +83,7 @@ const unsigned long EMERG_ON = 1200000UL, EMERG_OFF = 1200000UL;   // sin sonda 
 
 // ---- Desescarche ----
 const unsigned int DESC_MIN = 360, DESC_INI = 480, DESC_TOPE = 720;  // minutos de compresor entre desescarches
-const float DESC_FIN_TEMP = 10.0;
+const float DESC_FIN_TEMP = 15.0;              // 15 C: la resistencia pasa junto al tubo de la sonda (16/12/2026)
 // La resistencia nueva es de 150 W (la original era de 310 W): los tiempos van al doble, mas o menos. Son estimaciones
 // hasta ver el primer desescarche real: tope 45 min (25 sin sonda de evaporador).
 const unsigned long DESC_PAUSA = 5000UL, DESC_MAX = 2700000UL, DESC_MAX_SIN_SENSOR = 1500000UL, GOTEO = 300000UL;
@@ -390,7 +390,7 @@ void descTarea() {
         // Fin por tiempo: con el evaporador aun bajo cero la resistencia no calienta; sobre cero, habia mucho hielo.
         // (Sin resistencia las sondas suben solas unos 0,4 C/min al parar el ventilador: medido el 13/12/2026.)
         // La resistencia se da por averiada si el evaporador sube menos de la mitad de lo habitual (o, sin dato
-        // todavia, de lo que le faltaba hasta +10 C). A la segunda vez seguida se entra en modo sin resistencia.
+        // todavia, de lo que le faltaba hasta +15 C). A la segunda vez seguida se entra en modo sin resistencia.
         bool fallaRes = false;
         if (!fallo[1] && tIniDesc != -128) {
           int sub = (int)temp[1] - tIniDesc, ref = subUsual ? subUsual : (int)DESC_FIN_TEMP - tIniDesc;

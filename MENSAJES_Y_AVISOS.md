@@ -25,7 +25,7 @@ Se muestran en la última línea, en una franja negra. Si el texto no cabe en la
 | **Error compuerta** | El motor de la compuerta gira 30 s y no llega el pulso del reed. Reintenta cada 5 minutos | Al recibir un pulso |
 | **Congelador >-10C** | Congelador por encima de −10 °C durante media hora. No cuenta durante el desescarche, los 45 minutos siguientes ni las 6 horas tras un encendido. Además pita 3 veces cada hora hasta confirmarlo | Al bajar de −12 °C |
 | **Nevera >10C** | Nevera por encima de 10 °C durante dos horas (tampoco en las 6 horas tras un encendido). Pita 3 veces cada hora hasta confirmarlo | Al bajar de 8 °C |
-| **Error resistencia desescarche** | El desescarche acaba por tiempo máximo (45 minutos) y el evaporador ha subido menos de la mitad de lo habitual (o, si aún no hay referencia, de lo que le faltaba hasta +10 °C). A la segunda vez seguida entra en **modo sin resistencia**: no hace más desescarches automáticos y el fallo se queda fijo | Tras un desescarche (también forzado) que caliente; o a mano en el ajuste "Resistencia" o con la orden `H 1` |
+| **Error resistencia desescarche** | El desescarche acaba por tiempo máximo (45 minutos) y el evaporador ha subido menos de la mitad de lo habitual (o, si aún no hay referencia, de lo que le faltaba hasta +15 °C). A la segunda vez seguida entra en **modo sin resistencia**: no hace más desescarches automáticos y el fallo se queda fijo | Tras un desescarche (también forzado) que caliente; o a mano en el ajuste "Resistencia" o con la orden `H 1` |
 | **Compresor no enfria** | 30 minutos de compresor en marcha y el evaporador ni ha bajado 3 °C ni está por debajo de −10 °C | Cuando el evaporador baja |
 | **Rele compresor pegado** | Compresor ordenado a paro desde hace 20 minutos y el congelador 8 °C por debajo de la consigna: sigue enfriando | Al arrancar el compresor o subir la temperatura |
 
@@ -36,7 +36,7 @@ Mismo sitio en pantalla y 2 pitidos al aparecer (salvo donde se indica), pero si
 | Mensaje | Qué lo causa | Cuándo desaparece |
 |---|---|---|
 | **Nevera <0C** | Nevera bajo cero durante media hora. El programa ya impide arrancar el compresor en ese caso | Al subir de 1 °C |
-| **Desescarche largo** | El desescarche acaba por tiempo máximo sin llegar a +10 °C aunque la resistencia sí calienta: mucho hielo o resistencia floja | Tras un desescarche que termine por temperatura |
+| **Desescarche largo** | El desescarche acaba por tiempo máximo sin llegar a +15 °C aunque la resistencia sí calienta: mucho hielo o resistencia floja | Tras un desescarche que termine por temperatura |
 | **Posible hielo en evaporador** | Una posición de la compuerta que antes enfriaba la nevera deja de enfriarla, con el congelador frío | Cuando vuelve a enfriar, o tras un desescarche completo |
 | **Rendimiento bajo** | Al cerrar un mes, el compresor ha trabajado un 25 % más que el mes anterior (y al menos 8 puntos más), o más del 85 % del tiempo | En la siguiente comparación mensual |
 | **Compresor 8 h sin parar** | 8 horas de compresor sin parar. Sin pitido | Al parar el compresor |
