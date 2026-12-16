@@ -19,6 +19,9 @@
 //              dos sondas del congelador o 45 min (resistencia de 150 W). Antes, preenfriado: congelador 3 C por debajo
 //              de la consigna (90 min como mucho) para que los alimentos aguanten mejor el desescarche.
 //              Tras un apagado, el primero llega como mucho a las 4 h (como el original).
+//   Vacaciones 15 dias sin abrir la puerta: nevera a 10 C y congelador a -18 C hasta abrirla o tocar el boton
+//              (necesita el interruptor de puerta; sin el no entra nunca).
+//   Puerta     al cerrarla tras 20 s abierta, durante 15 min la nevera pide frio 1,5 C antes de lo normal.
 //   Sondas     temperatura segun la tabla 502AT del manual de servicio.
 //   Alarmas    corte de luz largo (al encender, congelador mucho mas caliente que el ultimo dato guardado): pitido suave
 //              de 3 s y aviso fijo en pantalla una semana; el pitido se repite a la hora y luego a intervalos
@@ -114,7 +117,7 @@ const unsigned int RELE_MIN = 20, MARCHA_MAX = 480;   // rele pegado: 20 min par
 // ---- EEPROM ----
 const unsigned int MAGIC = 0x4E35;
 const int EE_MAGIC = 0, EE_COMPMIN = 2, EE_NDESC = 4, EE_SETR = 6, EE_SETF = 7, EE_OFS = 8, EE_ALNIV = 11, EE_ALTEMP = 12,
-          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_HTOT = 22, EE_CTOT = 26, EE_NENC = 30, EE_USO = 32, EE_LOG = 64, EE_HIST = 864, EE_SUBIDA = 873, EE_SINRES = 874;   // historial: 3 fallos de 3 bytes (codigo y hora)
+          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_HTOT = 22, EE_CTOT = 26, EE_NENC = 30, EE_USO = 32, EE_LOG = 64, EE_HIST = 864, EE_SUBIDA = 873, EE_SINRES = 874, EE_SINABRIR = 875, EE_PVISTA = 877;   // historial: 3 fallos de 3 bytes (codigo y hora)
 const byte LOG_N = 100, USO_N = 30, HIST_N = 3;
 struct Reg { unsigned int seq; int8_t f, e, r; byte flags, marcha, mov; };   // 8 bytes
 
@@ -124,6 +127,24 @@ bool fallo[3] = {true, true, true}, iniciado[3] = {false, false, false};
 byte malas[3] = {0, 0, 0};
 int8_t ofs[3] = {0, 0, 0};                     // correccion de cada sonda, en decimas de grado
 int8_t setR = 3, setF = -18;
+// Modo vacaciones: 15 dias sin abrir la puerta -> nevera a 10 C y congelador a -18 C. Se quita al abrirla o tocar el
+// boton. Solo funciona si alguna vez se ha visto abrirse la puerta (sin interruptor conectado no entraria nunca).
+const unsigned int VAC_H = 360;
+const int8_t VAC_R = 10, VAC_F = -18;
+bool vacaciones = false, puertaVista = false;
+unsigned int sinAbrir = 0;                     // horas sin abrir la puerta
+float consR() { return vacaciones ? VAC_R : setR; }
+float consF() { return vacaciones ? VAC_F : setF; }
+// Adelanto por puerta: al cerrarla tras 20 s abierta, durante 15 min la nevera pide frio 1,5 C antes, porque el aire
+// se ha calentado y la sonda tarda en notarlo.
+const unsigned long ADEL_ABIERTA = 20000UL, ADEL_T = 900000UL;
+const float ADEL_C = 1.5;
+unsigned long tAdel = 0;
+bool adel = false;
+void salVacaciones() {
+  sinAbrir = 0; EEPROM.put(EE_SINABRIR, sinAbrir);
+  if (vacaciones) { vacaciones = false; evt(F("vacaciones: fin")); }
+}
 
 bool compOn = false, quiereComp = false, preenf = false;
 unsigned long tPre = 0;
@@ -322,9 +343,11 @@ void controlComp() {
     if (!quiereComp && compOn) setComp(false);
     return;
   }
-  float sf = preenf ? setF - PRE_DELTA : setF;   // durante el preenfriado la consigna baja 3 C
+  float sf = preenf ? consF() - PRE_DELTA : consF();   // durante el preenfriado la consigna baja 3 C
   bool pideF = compOn ? (temp[0] > sf - HIS_F) : (temp[0] > sf + HIS_F);
-  bool pideR = !fallo[2] && temp[0] > setF - 4.0 && (compOn ? (temp[2] > setR) : (temp[2] > setR + 2.0));
+  if (adel && millis() - tAdel >= ADEL_T) adel = false;
+  float r = consR() - (adel ? ADEL_C : 0.0);
+  bool pideR = !fallo[2] && temp[0] > consF() - 4.0 && (compOn ? (temp[2] > r) : (temp[2] > r + 2.0));
   quiereComp = pideF || pideR;
   if (!fallo[2] && temp[2] < 0.0 && temp[0] < setF + 6.0) quiereComp = false;    // nevera bajo cero
   if (quiereComp && !compOn && d >= MIN_OFF) setComp(true);
@@ -341,7 +364,7 @@ void descTarea() {
       bool toca = !sinRes && compMin >= descCada;
       if (!toca) preenf = false;
       else if (!preenf && !descForzado && !fallo[0]) { preenf = true; tPre = millis(); evt(F("preenfriado: inicio")); }
-      bool listo = !preenf || fallo[0] || temp[0] <= setF - PRE_DELTA || millis() - tPre >= PRE_MAX;
+      bool listo = !preenf || fallo[0] || temp[0] <= consF() - PRE_DELTA || millis() - tPre >= PRE_MAX;
       if (descForzado || (toca && listo && (!compOn || millis() - tCompCambio >= MIN_ON))) {
         descForzado = false; preenf = false;
         setComp(false); fase = D_ESPERA; tFase = millis(); evt(F("desescarche: inicio"));
@@ -463,8 +486,8 @@ void planifica(bool sondear) {
 void actualizaQuiere() {
   bool q = quiereAbierta;
   if (fallo[2]) q = (compMin % 30) < (unsigned int)fracAb * 30 / 100;      // sin sonda: ciclo aprendido
-  else if (temp[2] > setR + HIS_R) q = true;
-  else if (temp[2] < setR - HIS_R) q = false;
+  else if (temp[2] > consR() + HIS_R - (adel ? ADEL_C : 0.0)) q = true;
+  else if (temp[2] < consR() - HIS_R) q = false;
   if (q != quiereAbierta) {
     quiereAbierta = q; flipPend = true; contra = 0;
     evt(q ? F("nevera pide ABRIR") : F("nevera pide CERRAR"));
@@ -603,6 +626,8 @@ void horaTarea() {
   hIdx = (hIdx + 1) % 24; mmReset(hIdx);
   EEPROM.put(EE_COMPMIN, compMin);
   hTot++; EEPROM.put(EE_HTOT, hTot); EEPROM.put(EE_CTOT, cTot);
+  if (puertaVista && sinAbrir < 60000U) { sinAbrir++; EEPROM.put(EE_SINABRIR, sinAbrir); }
+  if (puertaVista && sinAbrir >= VAC_H && !vacaciones) { vacaciones = true; evt(F("vacaciones: inicio")); }
   if (alNivel) {
     if (alHoras) alHoras--;
     for (byte i = 0; i < sizeof(CORTE_REPITE); i++)
@@ -650,10 +675,11 @@ void minutoTarea() {
       if (t > maxAl) maxAl = t;
     }
   } else if (fallo[0] || temp[0] < ALTA_TEMP - 2.0) { if (altaTemp) huboAlta = true; altaMin = 0; altaTemp = false; }
-  if (!fallo[2] && temp[2] > NEV_CAL) {
+  float lim = vacaciones ? NEV_CAL + 5.0 : NEV_CAL;
+  if (!fallo[2] && temp[2] > lim) {
     if (fase == NORMAL && minutos > ALTA_GRACIA && nevMin < 60000U) nevMin++;
     if (nevMin >= NEV_CAL_MIN) nevCal = true;
-  } else if (fallo[2] || temp[2] < NEV_CAL - 2.0) { nevMin = 0; nevCal = false; }
+  } else if (fallo[2] || temp[2] < lim - 2.0) { nevMin = 0; nevCal = false; }
   if (altaTemp || nevCal) {                    // temperatura alta en congelador o nevera: pitido cada hora hasta confirmarlo
     if ((errores & ~ackMask & (BIT(ER_ALTA) | BIT(ER_NEV))) && altaBip % 60 == 0) { zRest = 0; bip(3); }
     altaBip++;
@@ -714,6 +740,8 @@ void puertaTarea() {                           // se llama cada 50 ms
   bool ab = digitalRead(PIN_PUERTA) == PUERTA_ABIERTA;
   if (ab == puertaUlt) { if (puertaCnt < 3) puertaCnt++; } else { puertaCnt = 0; puertaUlt = ab; }
   if (puertaCnt >= 3 && ab != puertaAb) {
+    if (ab) { salVacaciones(); if (!puertaVista) { puertaVista = true; EEPROM.update(EE_PVISTA, 1); } }
+    else if (millis() - tPuerta >= ADEL_ABIERTA) { adel = true; tAdel = millis(); }
     puertaAb = ab; tPuerta = millis(); proxPito = PUERTA_PITA; tLuzLcd = millis();
     evt(ab ? F("puerta abierta") : F("puerta cerrada"));
   }
@@ -785,7 +813,7 @@ void botonTarea() {                            // se llama cada 50 ms
     if (p) bootAuto = false;
     else if (a - tUI >= 5000) { tUI = a; if (pagina == P_INFO1) pagina = P_INFO2; else { pagina = P_MAIN; bootAuto = false; } }
   }
-  if (p && !pulsado) { pulsado = true; tPulsa = a; largaHecha = false; cincoHecha = false; muyLargaHecha = false; largaActuo = false; }
+  if (p && !pulsado) { salVacaciones(); pulsado = true; tPulsa = a; largaHecha = false; cincoHecha = false; muyLargaHecha = false; largaActuo = false; }
   else if (p && pulsado) {
     if (!largaHecha && a - tPulsa >= 1500) { largaHecha = true; if (pagina < P_AJ_R) pulsaLarga(); }
     if (!cincoHecha && a - tPulsa >= 5000) { cincoHecha = true; if (!largaActuo) pulsaCinco(); }
@@ -889,6 +917,7 @@ void pintaMain() {
   }
   PGM_P n;
   if (puertaAb) n = PSTR("Puerta abierta");
+  else if (vacaciones) n = PSTR("Vacaciones");
   else if (!posConocida || clase[pos] == 0) n = PSTR("Aire: probando");
   else n = clase[pos] == 1 ? PSTR("Aire abierto") : PSTR("Aire cerrado");
   textoP(0, 40, n);
@@ -926,7 +955,7 @@ void pintaMinMax() {
   textoP(0, 0, PSTR("Min/Max 24 h"));
   if (a <= c) { fMedio(x, a); fMedio(y, c); snprintf_P(b, 15, PSTR("Nev %s a %s"), x, y); texto(0, 8, b); }
   if (d <= e) { snprintf_P(b, 15, PSTR("Con %d a %d"), d / 2, e / 2); texto(0, 16, b); }
-  snprintf_P(b, 15, PSTR("Cons %d / %d"), setR, setF); texto(0, 24, b);
+  snprintf_P(b, 15, PSTR("Cons %d / %d"), (int)consR(), (int)consF()); texto(0, 24, b);
   if (sinRes) strcpy_P(b, PSTR("Desc SIN resis")); else snprintf_P(b, 15, PSTR("Desc %um n%u"), descCada, nDesc);
   texto(0, 32, b);
   snprintf_P(b, 15, PSTR("Uso %u%% ant %u"), usoMedia(), usoBase); texto(0, 40, b);
@@ -1063,7 +1092,7 @@ void cargaEeprom() {
     EEPROM.put(EE_HTOT, (unsigned long)0); EEPROM.put(EE_CTOT, (unsigned long)0); EEPROM.put(EE_NENC, (unsigned int)0);
     EEPROM.update(EE_BASE, 0); EEPROM.update(EE_AVISO, 0); EEPROM.update(EE_FRAC, 40); EEPROM.update(EE_USOHEAD, 0);
     for (byte i = 0; i < HIST_N * 3; i++) EEPROM.update(EE_HIST + i, 0xFF);
-    EEPROM.update(EE_SUBIDA, 0); EEPROM.update(EE_SINRES, 0);
+    EEPROM.update(EE_SUBIDA, 0); EEPROM.update(EE_SINRES, 0); EEPROM.put(EE_SINABRIR, (unsigned int)0); EEPROM.update(EE_PVISTA, 0);
     EEPROM.put(EE_MAGIC, MAGIC);
   }
   EEPROM.get(EE_COMPMIN, compMin); EEPROM.get(EE_NDESC, nDesc);
@@ -1077,6 +1106,9 @@ void cargaEeprom() {
   if (setR < 2 || setR > 6) setR = 3;
   if (setF < -22 || setF > -16) setF = -18;
   if (descCada < DESC_MIN || descCada > DESC_TOPE) descCada = DESC_INI;
+  EEPROM.get(EE_SINABRIR, sinAbrir); puertaVista = EEPROM.read(EE_PVISTA) == 1;
+  if (sinAbrir > 60000U) sinAbrir = 0;
+  vacaciones = puertaVista && sinAbrir >= VAC_H;
   subUsual = EEPROM.read(EE_SUBIDA); if (subUsual > 60) subUsual = 0;
   nFallaRes = EEPROM.read(EE_SINRES); if (nFallaRes > 2) nFallaRes = 0;
   sinRes = nFallaRes == 2; if (sinRes) nFallaRes = 0;

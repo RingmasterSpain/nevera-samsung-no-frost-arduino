@@ -33,7 +33,9 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 - El ajuste ya no se guarda solo a los 5 s sin tocar, sino a los 30 s.
 - Parpadeo de aviso por fallo grave: 6 segundos cada minuto en vez de 3 destellos; con la puerta abierta, 3 segundos al abrirla y 3 cada minuto.
 - Preenfriado antes de cada desescarche automático: el congelador baja 3 °C por debajo de la consigna, o como mucho 90 minutos, para que los alimentos empiecen con margen. En pantalla, "Preenfriando". El desescarche forzado no lo hace.
-- Memoria: 92 %.
+- Modo vacaciones automático: tras 15 días sin abrir la puerta, nevera a 10 °C y congelador a −18 °C; vuelve a lo normal al abrir la puerta o tocar el botón. Solo se activa si el interruptor de puerta ha funcionado alguna vez. En pantalla, "Vacaciones"; la alarma de nevera caliente pasa a 15 °C mientras dura.
+- Adelanto por apertura de puerta: al cerrarla tras 20 s o más abierta, durante 15 minutos la nevera pide frío 1,5 °C antes (compresor y compuerta).
+- Memoria: 96 %.
 
 ### v1.4 — 14/12 (cargada en el Nano, en el banco; sin probar en la nevera)
 - Primera carga y prueba en el Nano (14/12) con una cámara USB mirando la pantalla: pantallas de arranque, franja de fallo con texto deslizante, páginas de fallos e historial y parpadeo de la luz comprobados.

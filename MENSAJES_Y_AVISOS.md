@@ -52,6 +52,7 @@ Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página
 | Estado | Enfriando N m | Compresor en marcha desde hace N minutos |
 | Estado | Reposo N m | Compresor parado, no hace falta frío |
 | Estado | Espera M:SS | Hace falta frío; cuenta atrás de los 10 minutos mínimos de parada |
+| Última línea | Vacaciones | 15 días sin abrir la puerta: nevera a 10 °C y congelador a −18 °C hasta que se abra la puerta o se toque el botón. Solo si el interruptor de puerta ha funcionado alguna vez. En este modo la alarma de nevera caliente salta a 15 °C en vez de 10 °C |
 | Estado | Preenfriando | Antes de cada desescarche automático: el congelador baja 3 °C por debajo de la consigna (90 minutos como mucho) |
 | Estado | Descongelando | Resistencia de desescarche activa |
 | Estado | Goteo | Los 5 minutos tras el desescarche |
