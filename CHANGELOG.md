@@ -44,7 +44,7 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
   - Sondas: la media de las 32 lecturas se hace con decimales; algo más de resolución y menos saltos.
   - Mínimas/máximas del congelador redondeadas en lugar de truncadas (−17,5 se muestra como −18, no −17).
   - Registro serie: aviso propio cuando el desescarche se corta por fallar las dos sondas del congelador, y "SEGURIDAD: resistencia cortada" (una vez por arranque) si la salvaguarda del bucle principal llega a apagar la resistencia.
-- Memoria: 97 %.
+- Bootloader Optiboot grabado en los dos Nano con la configuración del Uno: el programa se compila y carga como `arduino:avr:uno`. Memoria: 92 % de 32 256 bytes (era 97 % de 30 720).
 
 ### v1.4 — 14/12 (cargada en el Nano, en el banco; sin probar en la nevera)
 - Primera carga y prueba en el Nano (14/12) con una cámara USB mirando la pantalla: pantallas de arranque, franja de fallo con texto deslizante, páginas de fallos e historial y parpadeo de la luz comprobados.

@@ -27,7 +27,11 @@ driver IC04 y la fuente de 12 V; el Arduino lee las sondas y manda los relés.
 Con `arduino-cli`, núcleo `arduino:avr`:
 
 - `nevera_control` y `nevera_test`: placa `arduino:avr:uno`, librería `LiquidCrystal`.
-- `nevera_nano`: placa `arduino:avr:nano`, librería `PCD8544_SPI` (pantalla Nokia 5110 por SPI).
+- `nevera_nano`: placa **`arduino:avr:uno`** (los Nano llevan Optiboot grabado como Uno, ver abajo). La librería de la pantalla Nokia 5110 (`PCD8544_SPI`) va copiada en la carpeta del programa.
+
+### Bootloader de los Nano
+
+Los dos Nano llevan Optiboot grabado con la configuración del Uno (17/12/2026), con un Mega 2560 como programador (ArduinoISP). Ocupa 0,5 kB, deja 32 256 bytes al programa y no se queda en bucle tras un reinicio del watchdog. Por eso se cargan eligiendo la placa "Arduino Uno". Conexiones en `Esquema_bootloader_Mega_Nano.svg`; por el conector ICSP: patillas 1, 2, 3, 4 y 6 a las mismas del Mega, y la 5 (reset) del Nano al pin D10 del Mega.
 
 ## Estado
 
