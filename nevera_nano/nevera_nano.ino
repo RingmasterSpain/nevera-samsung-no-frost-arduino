@@ -773,7 +773,7 @@ bool enAlarma() { return alNivel && pagina == P_MAIN && !verTemps; }
 
 void pulsaCorta() {
   tLuzLcd = millis(); tUI = millis();          // cada toque enciende la luz y pasa a la pagina siguiente
-  if (pagina == P_AJ_R) { setR++; if (setR > 10) setR = 5; }      // nevera de 5 a 10 C
+  if (pagina == P_AJ_R) { setR++; if (setR > 9) setR = 4; }       // nevera de 4 a 9 C
   else if (pagina == P_AJ_F) { setF -= 2; if (setF < -22) setF = -16; }
   else if (pagina == P_AJ_H) ajRes = !ajRes;
   else if (enAlarma()) { verTemps = true; tVer = millis(); }
@@ -1103,7 +1103,7 @@ void cargaEeprom() {
   usoBase = EEPROM.read(EE_BASE); avisoRend = EEPROM.read(EE_AVISO) == 1; fracAb = EEPROM.read(EE_FRAC);
   EEPROM.get(EE_HTOT, hTot); EEPROM.get(EE_CTOT, cTot); EEPROM.get(EE_NENC, nEnc);
   nEnc++; EEPROM.put(EE_NENC, nEnc);
-  if (setR < 5 || setR > 10) setR = 8;
+  if (setR < 4 || setR > 9) setR = 8;
   if (setF < -22 || setF > -16) setF = -18;
   if (descCada < DESC_MIN || descCada > DESC_TOPE) descCada = DESC_INI;
   EEPROM.get(EE_SINABRIR, sinAbrir); puertaVista = EEPROM.read(EE_PVISTA) == 1;
