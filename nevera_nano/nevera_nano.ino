@@ -35,7 +35,7 @@
 //   Pantalla   la luz de fondo se enciende al abrir la puerta (o al pulsar el boton) y se apaga 30 s despues de cerrarla.
 //   Arranque   al dar corriente, con la luz encendida: 5 s con version, fecha del programa, encendidos y horas totales
 //              de funcionamiento, y 5 s con horas de compresor, % de uso, consumo (110 W con el compresor en marcha)
-//              y desescarches. Despues pasa a las temperaturas. Los totales se guardan cada hora en la EEPROM.
+//              y desescarches. Despues pasa a las temperaturas. Los totales se guardan cada 3 h en la EEPROM.
 //   Fallos     cada fallo tiene su mensaje (lista en ERR_TXT y en MENSAJES_Y_AVISOS.md); si hay varios, la ultima linea
 //              (en negativo) los alterna y la pagina FALLOS los lista. Dos pitidos cortos al aparecer uno nuevo.
 //              Con un fallo GRAVE la luz de la pantalla parpadea 6 s cada minuto (3 s al abrir la puerta) hasta confirmarlo con una
@@ -210,6 +210,7 @@ byte nevFrioMin = 0;
 bool descLargo = false, noEnfria = false, hielo = false, nevCal = false, nevFria = false, relePeg = false,
      marchaLarga = false, huboAlta = false, bootAuto = true;
 float eArr = 0;                                // evaporador al arrancar el compresor
+bool eArrOk = false;                           // eArr leido con la sonda bien (si no, no se juzga "no enfria" en ese ciclo)
 
 // Fallos. Los nueve primeros son GRAVES: la luz de la pantalla parpadea 6 s cada minuto hasta confirmarlos con el boton.
 #define BIT(x) (1U << (x))
@@ -286,7 +287,7 @@ float leerTemp(byte i) {
   analogRead(pin);                             // se descarta la primera lectura tras cambiar de pin
   long s = 0;
   for (byte k = 0; k < 32; k++) s += analogRead(pin);
-  int a = s / 32;
+  float a = s / 32.0;
   if (a < 15 || a > 1008) return -999;
   float r = R_PULLUP * a / (1023.0 - a);
   float t = tempDeR(r);
@@ -331,7 +332,7 @@ void setComp(bool on) {
   compOn = on;
   digitalWrite(PIN_COMP, on ? HIGH : LOW);
   tCompCambio = millis();
-  if (on) { arranques++; if (arrInt < 3) arrInt++; eArr = temp[1]; evt(F("compresor ON")); } else evt(F("compresor OFF"));
+  if (on) { arranques++; if (arrInt < 3) arrInt++; eArr = temp[1]; eArrOk = !fallo[1]; evt(F("compresor ON")); } else evt(F("compresor OFF"));
 }
 
 void controlComp() {
@@ -412,6 +413,7 @@ void descTarea() {
         if (descCada > DESC_TOPE) descCada = DESC_TOPE;
         nDesc++; compMin = 0;
         EEPROM.put(EE_COMPMIN, compMin); EEPROM.put(EE_NDESC, nDesc); EEPROM.put(EE_DESCCADA, descCada);
+        if (sinSondas) evt(F("desesc cortado: fallan las dos sondas del congelador"));
         Serial.print(F("EVT,")); Serial.print(millis() / 1000);
         Serial.print(porTemp ? F(",desesc fin temp ") : F(",desesc fin TIEMPO "));
         Serial.print(dur / 1000);
@@ -624,9 +626,11 @@ void mmActualiza() {
 
 void horaTarea() {
   hIdx = (hIdx + 1) % 24; mmReset(hIdx);
-  EEPROM.put(EE_COMPMIN, compMin);
-  hTot++; EEPROM.put(EE_HTOT, hTot); EEPROM.put(EE_CTOT, cTot);
-  if (puertaVista && sinAbrir < 60000U) { sinAbrir++; EEPROM.put(EE_SINABRIR, sinAbrir); }
+  hTot++;
+  if (puertaVista && sinAbrir < 60000U) sinAbrir++;
+  if (hTot % 3 == 0) {                         // contadores a la EEPROM cada 3 h, para alargar su vida
+    EEPROM.put(EE_COMPMIN, compMin); EEPROM.put(EE_HTOT, hTot); EEPROM.put(EE_CTOT, cTot); EEPROM.put(EE_SINABRIR, sinAbrir);
+  }
   if (puertaVista && sinAbrir >= VAC_H && !vacaciones) { vacaciones = true; evt(F("vacaciones: inicio")); }
   if (alNivel) {
     if (alHoras) alHoras--;
@@ -697,7 +701,7 @@ void minutoTarea() {
 // ---------- Fallos ----------
 unsigned int errPrueba = 0;                    // orden E mascara del puerto serie: fallos simulados (pruebas de pantalla)
 void erroresTarea() {                          // cada 2 s: reune los fallos activos y avisa de los cambios
-  if (compOn && !fallo[1]) {                   // el evaporador tiene que bajar con el compresor en marcha
+  if (compOn && !fallo[1] && eArrOk) {         // el evaporador tiene que bajar con el compresor en marcha
     if (temp[1] < -10.0 || temp[1] < eArr - 3.0) noEnfria = false;
     else if (millis() - tCompCambio >= 1800000UL) noEnfria = true;
   }
@@ -906,7 +910,7 @@ void pintaMain() {
     errNombre(e, i);
     byte len = strlen(e), fin = len > 14 ? len - 14 : 0;
     if (mqPos > fin) mqPos = fin;
-    e[mqPos + 14] = 0;
+    if (mqPos + 14 < ERR_LEN) e[mqPos + 14] = 0;
     barra(39, 9);
     texto(1, 40, e + mqPos, 1, false);
     if (mqPos == 0 && mqEsp < 5) mqEsp++;      // pausa al principio (1,5 s)
@@ -954,7 +958,7 @@ void pintaMinMax() {
   }
   textoP(0, 0, PSTR("Min/Max 24 h"));
   if (a <= c) { fMedio(x, a); fMedio(y, c); snprintf_P(b, 15, PSTR("Nev %s a %s"), x, y); texto(0, 8, b); }
-  if (d <= e) { snprintf_P(b, 15, PSTR("Con %d a %d"), d / 2, e / 2); texto(0, 16, b); }
+  if (d <= e) { snprintf_P(b, 15, PSTR("Con %d a %d"), d >= 0 ? (d + 1) / 2 : (d - 1) / 2, e >= 0 ? (e + 1) / 2 : (e - 1) / 2); texto(0, 16, b); }   // redondeo, no truncado
   snprintf_P(b, 15, PSTR("Cons %d / %d"), (int)consR(), (int)consF()); texto(0, 24, b);
   if (sinRes) strcpy_P(b, PSTR("Desc SIN resis")); else snprintf_P(b, 15, PSTR("Desc %um n%u"), descCada, nDesc);
   texto(0, 32, b);
@@ -1171,7 +1175,11 @@ void loop() {
   zumbTarea();
 
   // seguridad resistencia: nunca con el compresor, nunca fuera de su fase, nunca mas del maximo aunque falle la logica
-  if (digitalRead(PIN_DESC) && (compOn || fase != D_CALOR || millis() - tResOn > DESC_MAX + 5000UL)) digitalWrite(PIN_DESC, LOW);
+  static bool segAvisada = false;              // salvaguarda de la resistencia; se anota una vez por arranque
+  if (digitalRead(PIN_DESC) && (compOn || fase != D_CALOR || millis() - tResOn > DESC_MAX + 5000UL)) {
+    digitalWrite(PIN_DESC, LOW);
+    if (!segAvisada) { segAvisada = true; evt(F("SEGURIDAD: resistencia cortada")); }
+  }
 
   serieTarea();
 

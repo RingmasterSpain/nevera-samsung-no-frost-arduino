@@ -37,7 +37,14 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 - Adelanto por apertura de puerta: al cerrarla tras 20 s o más abierta, durante 15 minutos la nevera pide frío 1,5 °C antes (compresor y compuerta).
 - Fin del desescarche a +15 °C en vez de +10 °C: la resistencia nueva pasa junto al tubo donde va la sonda del evaporador y esta llegaría a la temperatura antes que el resto.
 - Nevera a 8 °C por defecto (antes 3 °C; con 3–5 °C se llegaban a helar latas) y ajuste de 4 a 9 °C. La alarma "Nevera >10C" pasa a ser "Nevera caliente": 4 °C por encima de la consigna durante dos horas.
-- Memoria: 96 %.
+- Revisión del código (17/12):
+  - Contadores (horas, compresor, minutos hasta el desescarche, días sin abrir) a la EEPROM cada 3 horas en vez de cada hora. Un corte de luz puede perder hasta 3 horas de esos contadores.
+  - Franja de fallo: protección contra escribir fuera del búfer del texto (no ocurría con los textos actuales, pero quedaba sin margen).
+  - "Compresor no enfria" ya no se juzga en un ciclo que empezó con la sonda del evaporador averiada (la referencia de arranque no era válida).
+  - Sondas: la media de las 32 lecturas se hace con decimales; algo más de resolución y menos saltos.
+  - Mínimas/máximas del congelador redondeadas en lugar de truncadas (−17,5 se muestra como −18, no −17).
+  - Registro serie: aviso propio cuando el desescarche se corta por fallar las dos sondas del congelador, y "SEGURIDAD: resistencia cortada" (una vez por arranque) si la salvaguarda del bucle principal llega a apagar la resistencia.
+- Memoria: 97 %.
 
 ### v1.4 — 14/12 (cargada en el Nano, en el banco; sin probar en la nevera)
 - Primera carga y prueba en el Nano (14/12) con una cámara USB mirando la pantalla: pantallas de arranque, franja de fallo con texto deslizante, páginas de fallos e historial y parpadeo de la luz comprobados.
