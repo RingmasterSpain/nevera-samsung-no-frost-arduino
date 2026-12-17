@@ -1,8 +1,8 @@
 # Mensajes y avisos del programa del Nano
 
-Corresponde a `nevera_nano` v1.5 (14/12/2026). Pantalla Nokia 5110, un botón y un zumbador.
+Corresponde a `nevera_nano` v1.5 (17/12/2026). Pantalla Nokia 5110, un botón y un zumbador.
 
-En el banco solo se han comprobado el arranque, la pantalla, el fallo de compuerta y los sonidos de prueba. El resto de condiciones no se han provocado todavía en la nevera real, y la v1.5 está compilada pero pendiente de cargar.
+La v1.5 está cargada en el Nano y probada en el banco: arranque, pantalla, fallos de sondas y de compuerta (sin nada conectado) y sonidos de prueba. El resto de condiciones no se han provocado todavía en la nevera real.
 
 ## Alarma a pantalla completa
 
@@ -37,7 +37,7 @@ Mismo sitio en pantalla y 2 pitidos al aparecer (salvo donde se indica), pero si
 |---|---|---|
 | **Nevera <0C** | Nevera bajo cero durante media hora. El programa ya impide arrancar el compresor en ese caso | Al subir de 1 °C |
 | **Desescarche largo** | El desescarche acaba por tiempo máximo sin llegar a +15 °C aunque la resistencia sí calienta: mucho hielo o resistencia floja | Tras un desescarche que termine por temperatura |
-| **Posible hielo en evaporador** | Una posición de la compuerta que antes enfriaba la nevera deja de enfriarla, con el congelador frío | Cuando vuelve a enfriar, o tras un desescarche completo |
+| **Posible hielo en evaporador** | Con la compuerta abierta del todo, el compresor en marcha y el congelador frío, la nevera no baja en 8 minutos de medida: el aire no pasa | Cuando vuelve a enfriar, o tras un desescarche completo |
 | **Rendimiento bajo** | Al cerrar un mes, el compresor ha trabajado un 25 % más que el mes anterior (y al menos 8 puntos más), o más del 85 % del tiempo | En la siguiente comparación mensual |
 | **Compresor 8 h sin parar** | 8 horas de compresor sin parar. Sin pitido | Al parar el compresor |
 | **Hubo temperatura alta** | Hubo alarma de temperatura alta en el congelador y ya pasó. El texto incluye la máxima alcanzada ("…, max -6C"). Sin pitido | Pulsación larga (borra también la máxima) |
@@ -52,7 +52,7 @@ Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página
 | Estado | Enfriando N m | Compresor en marcha desde hace N minutos |
 | Estado | Reposo N m | Compresor parado, no hace falta frío |
 | Estado | Espera M:SS | Hace falta frío; cuenta atrás de los 10 minutos mínimos de parada |
-| Última línea | Vacaciones | 15 días sin abrir la puerta: nevera a 10 °C y congelador a −18 °C hasta que se abra la puerta o se toque el botón. Solo si el interruptor de puerta ha funcionado alguna vez. |
+| Última línea | Vacaciones | 15 días sin abrir la puerta: nevera a 10 °C y congelador a −18 °C hasta que se abra la puerta o se toque el botón. Solo si el interruptor de puerta ha funcionado alguna vez. Mientras dura, "Nevera caliente" salta a 14 °C |
 | Estado | Preenfriando | Antes de cada desescarche automático: el congelador baja 3 °C por debajo de la consigna (90 minutos como mucho) |
 | Estado | Descongelando | Resistencia de desescarche activa |
 | Estado | Goteo | Los 5 minutos tras el desescarche |
@@ -78,17 +78,20 @@ Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página
 | 5 s | Entra en el ajuste. Dentro, pasa al parámetro siguiente: nevera → congelador → resistencia SI/NO → guarda y sale. Si se deja 30 s sin tocar, guarda y sale |
 | 20 s | Desescarche forzado |
 
+Consignas: nevera de 4 a 9 °C (8 °C por defecto) y congelador de −16 a −22 °C de 2 en 2 (−18 °C por defecto). En el ajuste, cada pulsación corta sube la nevera un grado o baja el congelador dos, y al pasar del último valor vuelve al primero.
+
 ## Páginas con pulsaciones cortas
 
 Temperaturas → mínimas y máximas de 24 h → fallos → historial → datos generales → datos del compresor → temperaturas.
 
 ## Puerto serie
 
-Cada cambio queda anotado con el tiempo desde el arranque: `FALLO: <mensaje>` al aparecer y `fin: <mensaje>` al desaparecer. La orden `Z n` prueba los sonidos (1 corte de luz, 2 temperatura alta, 3 puerta, 4 fallo nuevo). `H 1` indica que hay resistencia de desescarche y `H 0` pone el modo sin resistencia. Para pruebas en el banco: `B 1` deja fija la luz de la pantalla (`B 0` la devuelve a lo normal), `P` equivale a una pulsación corta, `G` a una larga y `E n` simula los fallos cuyos bits forman el número n (`E 0` los quita). La orden `?` devuelve una línea `CFG` con, por este orden: consigna de nevera, consigna de congelador, correcciones de las tres sondas, minutos entre desescarches, días, uso del mes anterior, uso de los últimos 30 días, % de compuerta abierta, encendidos, horas totales, minutos de compresor y fallos activos (número cuyos bits siguen el orden de las tablas de arriba).
+Cada cambio queda anotado con el tiempo desde el arranque: `FALLO: <mensaje>` al aparecer y `fin: <mensaje>` al desaparecer. La orden `Z n` prueba los sonidos (1 corte de luz, 2 temperatura alta; cualquier otro número, los 2 pitidos de fallo nuevo). `H 1` indica que hay resistencia de desescarche y `H 0` pone el modo sin resistencia. Para pruebas en el banco: `B 1` deja fija la luz de la pantalla (`B 0` la devuelve a lo normal), `P` equivale a una pulsación corta, `G` a una larga y `E n` simula los fallos cuyos bits forman el número n (`E 0` los quita). La orden `?` devuelve una línea `CFG` con, por este orden: consigna de nevera, consigna de congelador, correcciones de las tres sondas, minutos entre desescarches, días, uso del mes anterior, uso de los últimos 30 días, % de compuerta abierta, encendidos, horas totales, minutos de compresor y fallos activos (número cuyos bits siguen el orden de las tablas de arriba).
 
 Los textos van sin acentos ni símbolo de grado porque la fuente de la pantalla no los tiene.
 
 ## Pendiente de ajustar
 
 - El criterio de "Error resistencia desescarche" (subida del evaporador menor que la mitad de la habitual) está sin calibrar. Sin calor las sondas suben solas unos 0,4 °C por minuto al parar el ventilador (medido el 13/12/2026), así que en 45 minutos la subida natural puede acercarse a ese 50 %. Hay que revisarlo, junto con el ajuste automático del intervalo, con los primeros desescarches reales de la resistencia de 150 W.
+- La posición media de la compuerta (3,3 s y 5,8 s de motor tras el pulso) está estimada a partir de las medidas del 16/12; conviene comprobarla a la vista. Los umbrales de la compuerta (2 °C, 0,75 °C en 15 minutos) y los del preenfriado y el adelanto por puerta son valores de partida.
 - "Rele compresor pegado" puede saltar un rato si se sube mucho la consigna del congelador de golpe (de −22 a −16 °C).

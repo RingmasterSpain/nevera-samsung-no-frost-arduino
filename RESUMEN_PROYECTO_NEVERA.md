@@ -1,6 +1,6 @@
 # Resumen del proyecto: control de nevera Samsung con Arduino (híbrido)
 
-Fecha del resumen: 12/12/2026. Pega este archivo al empezar una sesión nueva para darle el contexto.
+Fecha del resumen: 12/12/2026, ampliado hasta el 17/12/2026. Pega este archivo al empezar una sesión nueva para darle el contexto.
 
 ## 1. La nevera
 
@@ -252,3 +252,38 @@ Esquema gráfico de este cableado: `Esquema_cableado_Arduino.svg` (se abre con e
 - **Cambio de estructura:** los `.ino` ya no están sueltos en la raíz; van en `nevera_control/`, `nevera_nano/` y `nevera_test/` (formato de sketch de Arduino). La copia de trabajo sigue en `Dropbox\Arduino\<nombre>\`.
 - Ignorados: `registro_nevera.csv`, `orden.txt`, `Inventario_componentes.docx`.
 - Autor de los commits provisional ; antes de publicar en GitHub hay que poner la identidad definitiva, revisar rutas personales en este resumen y elegir licencia.
+
+## 20. Resistencia de desescarche averiada y sustituida (13 a 16/12/2026)
+
+- **13/12:** con el relé de desescarche cerrado la nevera solo consumía 30 W. Con el panel del congelador quitado: la pieza del cable amarillo es una **sonda** (6,7 kΩ, baja al calentarse), el **fusible térmico está bien** (1,1 Ω) y la **resistencia original está abierta (4,6 MΩ)**. Va entretejida por delante y por detrás del evaporador: no se puede cambiar.
+- Mientras llegaba la nueva, el Uno (v0.5) funcionó sin desescarche automático.
+- **Resistencia nueva:** silicona flexible de **150 W** (4 m; la original era de 310 W), montada en zigzag bajo el evaporador (hueco de 25 × 7 cm) y subiendo por la cara delantera, en serie con el fusible térmico. Cubre un 60 % del evaporador; la parte trasera de arriba queda menos cubierta. Pasa junto al tubo donde va la sonda del evaporador, por eso el desescarche termina a **+15 °C** en lugar de +10 °C.
+- **16/12, prueba:** 4 min 47 s de resistencia con el evaporador sin hielo: de 15,2 a 20,3 °C, al final unos 2 °C/min. Desescarche automático activado (`H 1`).
+- Pendiente: ver el primer desescarche real en el registro y, si se puede, mirar si queda hielo en la parte trasera de arriba. Si queda, mantener la resistencia unos minutos más tras llegar a +15 °C.
+
+## 21. Compuerta medida a la vista (16/12/2026)
+
+El motor gira siempre en el mismo sentido; el reed da un pulso por vuelta (~13,4 s con paradas). Medido con el Uno en modo manual y el panel quitado:
+
+| ms de motor tras el pulso | Compuerta |
+|---|---|
+| 0 (pulso) | Cerrada |
+| 1000 | 5° |
+| 3000 | 40 % |
+| 4000–5000 | Abierta del todo (perpendicular hacia 4300) |
+| 5000 | 95°, todavía al 80 % |
+| 6000 | Le faltan 35° para cerrar (la antigua parada de media vuelta) |
+| ~7700 | Cerrada por el otro lado |
+| 10 000 | Abierta del todo por el otro lado |
+| 11 000 | Le falta un 35 % para cerrar |
+
+- El Uno (v0.6) usa cerrada en el pulso y abierta a 4300 ms. El Nano (v1.5) añade una posición media (~50 %, estimada) a 3300 ms o a 5800 ms, la que quede de camino.
+- La apertura se decide al arrancar el compresor y cada 15 minutos: abierta si la nevera está lejos de consigna, se calienta deprisa o solo ella pide frío; media si está algo alta y pide el congelador; cerrada si está en consigna y el congelador sigue pidiendo.
+- Con la compuerta abriendo del todo y la consigna antigua (3 °C) se llegaban a helar latas: la consigna de la nevera pasa a 8 °C por defecto (ajuste de 4 a 9 °C).
+
+## 22. Estado a 17/12/2026
+
+- **En la nevera:** Uno con `nevera_control` v0.6 (compuerta medida, puerta y luz interior, desescarche automático con la resistencia de 150 W). El interruptor de puerta está provisionalmente suelto: el Uno cree que la puerta está abierta.
+- **Nano:** `nevera_nano` v1.5 cargada y probada en el banco. Novedades desde la v1.4: modo sin resistencia automático, preenfriado antes del desescarche, modo vacaciones, adelanto de frío tras abrir la puerta, compuerta de tres posiciones, nuevas pulsaciones del botón, consignas por defecto 8 °C / −18 °C y revisión del código (EEPROM cada 3 h, entre otras). Detalle en `CHANGELOG.md` y `MENSAJES_Y_AVISOS.md`.
+- **Bootloader:** los dos Nano llevan Optiboot grabado como Uno con un Mega 2560 (ArduinoISP); se cargan como "Arduino Uno". Memoria del programa: 94 %.
+- **Siguiente paso:** instalar el Nano en la nevera (el cableado cambia respecto al Uno: compuerta D4, luz D5, zumbador D6) con el PC conectado para seguir el primer ciclo y el primer desescarche, y ajustar con esos datos.

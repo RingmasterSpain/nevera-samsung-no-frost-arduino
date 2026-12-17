@@ -4,6 +4,13 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 
 ## nevera_control (Uno + LCD Keypad Shield)
 
+### v0.6 — 16/12, cargada en la nevera (código en la carpeta de trabajo, no en el repositorio)
+- Resistencia nueva de 150 W: desescarche hasta +15 °C o 45 minutos (25 sin sonda de evaporador). Desescarche automático activado con `H 1` el 16/12.
+- Compuerta con dos posiciones medidas a la vista con el panel quitado: cerrada en el pulso del reed y abierta 4,3 s de motor después. Deja de aprender qué parada enfría.
+- Modo manual de la compuerta para medirla: `M 1` / `M 0`, `J n` mueve el motor n ms y `J 0` hasta el pulso.
+- Interruptor de puerta en A5: avisa por el puerto serie y enciende la luz interior (5 minutos como mucho).
+- Orden `T n`: prueba de la resistencia n minutos aunque el evaporador esté caliente (corta a +35 °C).
+
 ### v0.5 — 13/12, cargada a las 21:06
 - Resistencia de desescarche cortada (medida: 4,6 MΩ; con el relé cerrado la nevera solo consume 30 W). Mientras llega la nueva, el desescarche automático queda anulado.
 - Orden `H 1` / `H 0`: hay o no hay resistencia (guardado en EEPROM). `D` sigue activando el relé para probar la resistencia nueva.
@@ -27,13 +34,13 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 
 ## nevera_nano (Nano + Nokia 5110 + un botón)
 
-### v1.5 — 15/12 (compilada; pendiente de cargar en el Nano)
+### v1.5 — 15 a 17/12 (cargada en el Nano el 17/12; probada en el banco, sin probar en la nevera)
 - Modo sin resistencia automático: si en dos desescarches seguidos el evaporador sube menos de la mitad de lo habitual, deja de hacer desescarches automáticos y mantiene "Error resistencia desescarche". La subida habitual se aprende de los desescarches que terminan por temperatura. Se quita solo cuando un desescarche forzado calienta, o a mano (ajuste "Resistencia" u orden `H 1`).
 - Botón: cada pulsación corta enciende la luz y pasa página (antes la primera solo encendía). Ajuste con 5 s (antes 1,5 s) y 5 s para pasar al parámetro siguiente: nevera → congelador → resistencia SI/NO → guardar. Desescarche forzado con 20 s (antes 8 s). La confirmación de fallos y la anulación de la alarma siguen en 1,5 s.
 - El ajuste ya no se guarda solo a los 5 s sin tocar, sino a los 30 s.
 - Parpadeo de aviso por fallo grave: 6 segundos cada minuto en vez de 3 destellos; con la puerta abierta, 3 segundos al abrirla y 3 cada minuto.
 - Preenfriado antes de cada desescarche automático: el congelador baja 3 °C por debajo de la consigna, o como mucho 90 minutos, para que los alimentos empiecen con margen. En pantalla, "Preenfriando". El desescarche forzado no lo hace.
-- Modo vacaciones automático: tras 15 días sin abrir la puerta, nevera a 10 °C y congelador a −18 °C; vuelve a lo normal al abrir la puerta o tocar el botón. Solo se activa si el interruptor de puerta ha funcionado alguna vez. En pantalla, "Vacaciones"; la alarma de nevera caliente pasa a 15 °C mientras dura.
+- Modo vacaciones automático: tras 15 días sin abrir la puerta, nevera a 10 °C y congelador a −18 °C; vuelve a lo normal al abrir la puerta o tocar el botón. Solo se activa si el interruptor de puerta ha funcionado alguna vez. En pantalla, "Vacaciones"; la alarma de nevera caliente salta a 14 °C mientras dura (consigna + 4).
 - Adelanto por apertura de puerta: al cerrarla tras 20 s o más abierta, durante 15 minutos la nevera pide frío 1,5 °C antes (compresor y compuerta).
 - Fin del desescarche a +15 °C en vez de +10 °C: la resistencia nueva pasa junto al tubo donde va la sonda del evaporador y esta llegaría a la temperatura antes que el resto.
 - Nevera a 8 °C por defecto (antes 3 °C; con 3–5 °C se llegaban a helar latas) y ajuste de 4 a 9 °C. La alarma "Nevera >10C" pasa a ser "Nevera caliente": 4 °C por encima de la consigna durante dos horas.
@@ -44,7 +51,7 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
   - Sondas: la media de las 32 lecturas se hace con decimales; algo más de resolución y menos saltos.
   - Mínimas/máximas del congelador redondeadas en lugar de truncadas (−17,5 se muestra como −18, no −17).
   - Registro serie: aviso propio cuando el desescarche se corta por fallar las dos sondas del congelador, y "SEGURIDAD: resistencia cortada" (una vez por arranque) si la salvaguarda del bucle principal llega a apagar la resistencia.
-- Compuerta con dos paradas medidas a la vista (16/12/2026, con el panel quitado): cerrada en el pulso del reed y abierta 4,3 s de motor después, perpendicular. Antes usaba cuatro paradas y aprendía cuáles enfriaban; la de media vuelta dejaba la compuerta a medio cerrar (le faltaban unos 35°). La ventana de medida queda solo para el aviso de hielo. La vuelta de mantenimiento cada dos días es ahora de 2 movimientos.
+- Compuerta con posiciones medidas a la vista (16/12/2026, con el panel quitado): cerrada en el pulso del reed y abierta 4,3 s de motor después, perpendicular. Antes usaba cuatro paradas y aprendía cuáles enfriaban; la de media vuelta dejaba la compuerta a medio cerrar (le faltaban unos 35°). La ventana de medida queda solo para el aviso de hielo. La vuelta de mantenimiento cada dos días es una vuelta completa desde cerrada.
 - Compuerta con tres posiciones: cerrada, abierta (4,3 s de motor tras el pulso) y media (~50 %, estimada), que puede estar a 3,3 s (abriéndose) o a 5,8 s (pasada la perpendicular): el motor gira en un solo sentido y se elige la que queda de camino, así que de abierta a media basta con avanzar 1,5 s en vez de dar la vuelta. Con el compresor en marcha se revisa al arrancarlo y cada 15 minutos: abierta si la nevera está 2 °C o más por encima de su consigna, sube 0,75 °C o más en 15 minutos (puerta) o es la única que pide frío; media si está algo alta (+1 a +2 °C) y el frío lo pide el congelador; cerrada si está en consigna o por debajo y el congelador sigue pidiendo. Por debajo de consigna − 1 °C, y en el desescarche, se cierra al momento. En pantalla, "Aire a medias".
 - Bootloader Optiboot grabado en los dos Nano con la configuración del Uno: el programa se compila y carga como `arduino:avr:uno`. Memoria: 92 % de 32 256 bytes (era 97 % de 30 720).
 

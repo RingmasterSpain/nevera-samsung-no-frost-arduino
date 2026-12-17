@@ -1,8 +1,11 @@
-// NEVERA NANO v1.5 - nevera Samsung (hibrido placa DA41-00022A + Arduino Nano + pantalla Nokia 5110 + 1 boton)
-// Escrito el 13/12/2026 a partir de nevera_control v0.2 (Uno + LCD Keypad). SIN PROBAR todavia en la nevera.
+// NEVERA NANO v1.5 (17/12/2026) - nevera Samsung SR-L3916B (hibrido placa DA41-00022A + Arduino Nano + Nokia 5110 + 1 boton)
+// Escrito desde el 13/12/2026 a partir de nevera_control (Uno + LCD Keypad). Probado en el banco; SIN PROBAR todavia en la
+// nevera. La compuerta (posiciones medidas a la vista), la puerta y la resistencia nueva se comprobaron con el Uno el 16/12.
+//
+// PLACA: el Nano lleva Optiboot grabado como Uno (17/12/2026). Compilar y cargar como "Arduino Uno" (arduino:avr:uno).
 //
 // CABLEADO (Nano)
-//   D2  compresor+ventilador (IC04 patilla 2)     D8  Nokia CE        A0  LED de la Nokia, con 220 ohm
+//   D2  compresor+ventilador (IC04 patilla 2)     D8  Nokia CE        A0  LED de la Nokia, con ~380 ohm (activo a nivel alto)
 //   D3  resistencia desescarche (IC04 patilla 3)  D9  Nokia RST       A1  NTC congelador  (5k a +5 V)
 //   D4  motor compuerta (IC04 patilla 1)          D10 Nokia DC        A2  NTC evaporador  (5k a +5 V)
 //   D5  luz interior (base de Q702)               D11 Nokia DIN       A3  NTC nevera      (5k a +5 V)
@@ -11,40 +14,47 @@
 //   La Nokia va a 3,3 V; sus cinco lineas de datos, con las resistencias en serie que ya tiene montadas.
 //
 // QUE HACE
-//   Compresor  por el congelador (consigna +-2) y por la nevera si pasa de consigna+2. 10 min minimo parado y en marcha.
-//   Compuerta  3 posiciones: cerrada en el pulso del reed, abierta (4,3 s de motor, perpendicular) y media, a 3,3 s
-//              o a 5,8 s (pasada la perpendicular), segun cual quede de camino; el motor solo gira en un sentido.
-//              Cada 15 min con el compresor en marcha: abierta si la nevera esta 2 C por encima, se calienta deprisa
-//              o solo ella pide frio; media si esta algo alta y el que pide es el congelador; cerrada si esta en
-//              consigna y el congelador sigue pidiendo. Por debajo de consigna-1, cerrada al momento.
-//              Se cierra durante el desescarche. Si falla la sonda de la nevera, repite el ciclo aprendido.
-//              Si pasa dos dias sin moverse, da una vuelta completa para que no se pegue.
-//   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Hasta +15 C en cualquiera de las
-//              dos sondas del congelador o 45 min (resistencia de 150 W). Antes, preenfriado: congelador 3 C por debajo
-//              de la consigna (90 min como mucho) para que los alimentos aguanten mejor el desescarche.
-//              Tras un apagado, el primero llega como mucho a las 4 h (como el original).
+//   Consignas  nevera 8 C (ajuste 4 a 9) y congelador -18 C (ajuste -16 a -22, de 2 en 2). Se guardan en la EEPROM.
+//   Compresor  por el congelador (consigna +-2) y por la nevera si pasa de consigna+2, sin bajar el congelador de su
+//              consigna-4. No arranca con la nevera bajo cero (salvo congelador por encima de consigna+6).
+//              10 min minimo parado (tambien al encender) y 10 min minimo en marcha.
+//   Compuerta  el motor gira siempre en el mismo sentido y el reed da un pulso por vuelta (~13 s). 3 posiciones:
+//              cerrada en el pulso, abierta a 4,3 s de motor (perpendicular) y media (~50 %) a 3,3 s o a 5,8 s
+//              (pasada la perpendicular), la que quede de camino. Se decide al arrancar el compresor y cada 15 min
+//              con el en marcha: abierta si la nevera esta 2 C por encima, sube 0,75 C en 15 min o solo ella pide frio;
+//              media si esta algo alta (+1 a +2) y pide el congelador; cerrada si esta en consigna y el congelador
+//              sigue pidiendo. Por debajo de consigna-1 y en el desescarche, cerrada al momento.
+//              Sin sonda de nevera, repite el % de apertura aprendido. Si pasa dos dias sin moverse, da una vuelta.
+//   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Antes, preenfriado: congelador
+//              3 C por debajo de la consigna (90 min como mucho). Resistencia (150 W) hasta +15 C en cualquiera de las
+//              dos sondas del congelador o 45 min; luego 5 min de goteo. Tras un apagado, el primero llega como mucho
+//              a las 4 h. Si en dos seguidos el evaporador sube menos de la mitad de lo habitual, modo SIN RESISTENCIA:
+//              no hace mas desescarches automaticos y mantiene el fallo (se quita si uno forzado calienta, o a mano).
+//   Puerta     enciende la luz interior (5 min como mucho). Al cerrarla tras 20 s abierta, durante 15 min la nevera
+//              pide frio 1,5 C antes.
 //   Vacaciones 15 dias sin abrir la puerta: nevera a 10 C y congelador a -18 C hasta abrirla o tocar el boton
 //              (necesita el interruptor de puerta; sin el no entra nunca).
-//   Puerta     al cerrarla tras 20 s abierta, durante 15 min la nevera pide frio 1,5 C antes de lo normal.
-//   Sondas     temperatura segun la tabla 502AT del manual de servicio.
+//   Sondas     temperatura segun la tabla 502AT del manual de servicio; correccion por sonda con la orden K.
 //   Alarmas    corte de luz largo (al encender, congelador mucho mas caliente que el ultimo dato guardado): pitido suave
-//              de 3 s y aviso fijo en pantalla una semana; el pitido se repite a la hora y luego a intervalos
-//              desiguales (CORTE_REPITE) hasta anularla con una pulsacion larga.
-//              Congelador por encima de -10 C media hora o nevera por encima de 10 C dos horas: pitido cada hora
-//              hasta confirmarlo; se guarda la maxima del congelador. Puerta abierta: 1 pitido a los 2 min,
-//              2 a los 3 min... hasta 5 pitidos cada minuto. Tambien avisa de nevera bajo cero, rele pegado
-//              (sigue enfriando con el compresor parado) y marcha de 8 h sin parar.
+//              y aviso fijo en pantalla una semana; el pitido se repite a intervalos desiguales (CORTE_REPITE) hasta
+//              anularla con 1,5 s de boton.
+//              Congelador por encima de -10 C media hora o nevera 4 C por encima de su consigna dos horas (no en las
+//              6 h tras encender): pitido cada hora hasta confirmarlo; se guarda la maxima del congelador.
+//              Puerta abierta: 1 pitido a los 2 min, 2 a los 3 min... hasta 5 pitidos cada minuto.
+//              Tambien avisa de nevera bajo cero, rele pegado (sigue enfriando con el compresor parado), compresor
+//              que no enfria, marcha de 8 h sin parar y posible hielo en el evaporador.
 //   Rendimiento guarda el % diario de compresor; cada 30 dias compara el mes con el anterior y avisa si sube un 25 %
 //              (o si pasa del 85 %). Al compararse mes a mes se adapta solo al verano y al invierno.
-//   Pantalla   la luz de fondo se enciende al abrir la puerta (o al pulsar el boton) y se apaga 30 s despues de cerrarla.
+//   Pantalla   la luz de fondo se enciende al abrir la puerta o tocar el boton y se apaga 30 s despues.
 //   Arranque   al dar corriente, con la luz encendida: 5 s con version, fecha del programa, encendidos y horas totales
 //              de funcionamiento, y 5 s con horas de compresor, % de uso, consumo (110 W con el compresor en marcha)
-//              y desescarches. Despues pasa a las temperaturas. Los totales se guardan cada 3 h en la EEPROM.
-//   Fallos     cada fallo tiene su mensaje (lista en ERR_TXT y en MENSAJES_Y_AVISOS.md); si hay varios, la ultima linea
-//              (en negativo) los alterna y la pagina FALLOS los lista. Dos pitidos cortos al aparecer uno nuevo.
-//              Con un fallo GRAVE la luz de la pantalla parpadea 6 s cada minuto (3 s al abrir la puerta) hasta confirmarlo con una
-//              pulsacion larga. Los 3 ultimos fallos quedan en la EEPROM (pagina de historial).
-//   Registro   un dato cada 30 min en la EEPROM (50 h) y por el puerto serie (9600). Estado cada 10 s.
+//              y desescarches. Despues pasa a las temperaturas.
+//   Fallos     cada fallo tiene su mensaje (lista en ERR_TXT y en MENSAJES_Y_AVISOS.md); la ultima linea los muestra en
+//              una franja negra, con el texto desplazandose si no cabe; la pagina FALLOS los lista. Dos pitidos al
+//              aparecer uno nuevo. Con un fallo GRAVE la luz parpadea 6 s cada minuto (3 s con la puerta abierta) hasta
+//              confirmarlo con 1,5 s de boton. Los 3 ultimos fallos quedan en la EEPROM (pagina de historial).
+//   Registro   un dato cada 30 min en la EEPROM (50 h, en anillo) y por el puerto serie (9600). Estado cada 10 s.
+//              Los contadores (horas, compresor, minutos hasta el desescarche, dias sin abrir) se guardan cada 3 h.
 //
 // BOTON
 //   Corta: enciende la luz de la pantalla y pasa pagina: minimas/maximas 24 h -> fallos -> historial
@@ -54,16 +64,11 @@
 //          nevera -> congelador -> resistencia SI/NO -> guarda y sale (dos pitidos). Olvidado 30 s: guarda y sale.
 //   20 s:  desescarche forzado (tres pitidos).
 //
-//   SIN RESISTENCIA: si en dos desescarches seguidos el evaporador sube menos de la mitad de lo habitual, deja de
-//          hacer desescarches automaticos y mantiene el fallo "Error resistencia desescarche". Se quita solo si un
-//          desescarche forzado calienta, o a mano (ajuste "Resistencia" u orden H 1 del puerto serie).
-//
-// PUERTO SERIE: Z n prueba un sonido (1 corte de luz, 2 temperatura alta, 3 puerta, 4 fallo nuevo)
-// PUERTO SERIE: L vuelca el registro | ? muestra la configuracion | K n v  corrige la sonda n (0 cong, 1 evap, 2 nev)
-//               en v decimas de grado (ej. "K 2 -5" resta 0,5 C a la nevera).
-// PRUEBAS:      B 1 deja fija la luz de la pantalla (B 0 normal) | P pulsacion corta | G pulsacion larga
+// PUERTO SERIE (9600): L vuelca el registro | ? configuracion (linea CFG) | K n v corrige la sonda n (0 cong, 1 evap,
+//               2 nev) en v decimas de grado (ej. "K 2 -5" resta 0,5 C a la nevera) | H 1 hay resistencia de
+//               desescarche, H 0 modo sin resistencia | Z n prueba un sonido (1 corte, 2 temperatura alta, otro: 2 pitidos)
+// PRUEBAS:      B 1 deja fija la luz de la pantalla (B 0 normal) | P pulsacion corta | G pulsacion larga (1,5 s)
 //               E mascara simula fallos (bits en el orden de la lista de fallos; E 0 los quita).
-//               H 1 hay resistencia de desescarche | H 0 modo sin resistencia.
 
 #include <SPI.h>
 #include <EEPROM.h>
@@ -96,6 +101,7 @@ const unsigned long PRE_MAX = 5400000UL;       // ... o como mucho 90 min intent
 const unsigned long DESC_LENTO = 2160000UL, DESC_RAPIDO = 1200000UL;   // mas de 36 min: mucho hielo; menos de 20: poco
 
 // ---- Compuerta ----
+// Ventana de medida (2 min de asiento + 8 de medida con la compuerta abierta): solo para el aviso de posible hielo.
 const unsigned long ASIENTO = 120000UL, VENTANA = 480000UL;
 const float D_ENFRIA = -0.25, D_NO_ENFRIA = -0.08;
 const unsigned long DAMP_TIMEOUT = 30000UL;
