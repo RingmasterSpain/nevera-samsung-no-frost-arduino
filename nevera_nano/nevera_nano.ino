@@ -12,7 +12,7 @@
 //
 // QUE HACE
 //   Compresor  por el congelador (consigna +-2) y por la nevera si pasa de consigna+2. 10 min minimo parado y en marcha.
-//   Compuerta  4 paradas (0 y 2 en el pulso del reed, 1 y 3 media vuelta despues); aprende cuales enfrian mirando la nevera.
+//   Compuerta  2 paradas medidas a la vista: cerrada en el pulso del reed y abierta 4,3 s de motor despues (perpendicular).
 //              Se cierra durante el desescarche. Si falla la sonda de la nevera, repite el ciclo aprendido.
 //              Si pasa dos dias sin moverse, da una vuelta completa para que no se pegue.
 //   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Hasta +15 C en cualquiera de las
@@ -167,7 +167,8 @@ void guardaRes() { EEPROM.update(EE_SINRES, sinRes ? 2 : nFallaRes); avisoDesc =
 
 enum { D_QUIETO, D_BUSCA_PULSO, D_TIEMPO };
 byte dEst = D_QUIETO, pos = 0, pasos = 0, contra = 0;
-byte clase[4] = {0, 0, 0, 0};                  // 0 sin saber, 1 enfria, 2 no enfria
+byte clase[4] = {2, 1, 0, 0};                  // parada 0 = cerrada (no enfria), 1 = abierta (enfria)
+const unsigned long ABRE_MS = 4300UL;          // abierta del todo: 4,3 s de motor tras el pulso del reed (medido a la vista el 16/12/2026)
 bool posConocida = false, vistoAlto = false, falloDamp = false, quiereAbierta = true, flipPend = false;
 unsigned long tDamp = 0, tDampFin = 0, durTiempo = 0, periodo = 12000UL;
 unsigned int movimientos = 0;
@@ -435,8 +436,8 @@ void dampInicia() {
   digitalWrite(PIN_DAMP, HIGH);
   tDamp = millis(); vistoAlto = false;
   movimientos++; if (movInt < 15) movInt++; if (movDia < 250) movDia++;
-  if (!posConocida || (pos & 1)) dEst = D_BUSCA_PULSO;
-  else { dEst = D_TIEMPO; durTiempo = periodo / 2; }
+  if (!posConocida || pos == 1) dEst = D_BUSCA_PULSO;       // cerrar = girar hasta el pulso del reed
+  else { dEst = D_TIEMPO; durTiempo = ABRE_MS; }             // abrir = 4,3 s desde el pulso
   evalReset();
 }
 
@@ -446,15 +447,13 @@ void dampFin(bool porPulso) {
   if (porPulso) falloDamp = false;
   if (dEst == D_BUSCA_PULSO && !porPulso) {    // no llego el pulso: posicion desconocida, se reintenta mas tarde
     posConocida = false; pasos = 0;
-  } else if (!posConocida) {
-    pos = 0; posConocida = true;
-  } else {
-    if (porPulso && (pos & 1)) {
-      unsigned long p = periodo / 2 + dur;
+  } else if (porPulso) {                       // en el pulso: cerrada
+    if (posConocida && pos == 1) {             // apertura + resto hasta el pulso = vuelta entera
+      unsigned long p = ABRE_MS + dur;
       if (p >= 9000UL && p <= 16000UL) periodo = (periodo * 3 + p) / 4;
     }
-    pos = (pos + 1) & 3;
-  }
+    pos = 0; posConocida = true;
+  } else pos = 1;                              // por tiempo desde el pulso: abierta
   dEst = D_QUIETO; tDampFin = millis(); contra = 0;
   if (pasos) pasos--;
   evalReset();
@@ -476,13 +475,11 @@ void dampTarea() {
   }
 }
 
-// Decide cuantas paradas avanzar. Durante el desescarche se busca siempre una parada cerrada.
+// Dos paradas medidas a la vista: 0 cerrada (pulso del reed) y 1 abierta. En el desescarche, cerrada.
 void planifica(bool sondear) {
   if (!posConocida || dEst != D_QUIETO || pasos) return;
-  byte deseada = (quiereAbierta && fase == NORMAL) ? 1 : 2;
-  if (clase[pos] == deseada) return;
-  for (byte k = 1; k < 4; k++) if (clase[(pos + k) & 3] == deseada) { pasos = k; return; }
-  if (sondear && fase == NORMAL && clase[pos] != 0) pasos = 1;
+  byte deseada = (quiereAbierta && fase == NORMAL) ? 1 : 0;
+  if (pos != deseada) pasos = 1;
 }
 
 void actualizaQuiere() {
@@ -504,10 +501,7 @@ void decide(byte c) {
   if (c == 0) return;
   if (c == 1) hielo = false;
   else if (clase[pos] == 1 && !fallo[0] && temp[0] < setF + 4.0) hielo = true;   // enfriaba y ya no, con el congelador frio
-  if (clase[pos] != 0 && clase[pos] != c) { if (++contra < 2) return; }
-  contra = 0;
-  clase[pos] = c;
-  planifica(true);
+  // Las paradas ya no se aprenden: la ventana solo sirve para el aviso de hielo.
 }
 
 void evalTarea() {
@@ -655,7 +649,7 @@ void diaTarea() {
   }
   if (onMin >= 120) { fracAb = (fracAb * 3 + (unsigned long)abMin * 100 / onMin) / 4; if (fracAb < 10) fracAb = 10; EEPROM.update(EE_FRAC, fracAb); }
   if (dias % 2 == 0) {
-    if (movDia == 0 && posConocida && dEst == D_QUIETO && !pasos) { pasos = 4; evt(F("compuerta: vuelta de mantenimiento")); }
+    if (movDia == 0 && posConocida && dEst == D_QUIETO && !pasos) { pasos = 2; evt(F("compuerta: vuelta de mantenimiento")); }
     movDia = 0;
   }
   Serial.print(F("EVT,")); Serial.print(millis() / 1000); Serial.print(F(",dia ")); Serial.print(dias);
@@ -922,7 +916,7 @@ void pintaMain() {
   PGM_P n;
   if (puertaAb) n = PSTR("Puerta abierta");
   else if (vacaciones) n = PSTR("Vacaciones");
-  else if (!posConocida || clase[pos] == 0) n = PSTR("Aire: probando");
+  else if (!posConocida) n = PSTR("Aire: buscando");
   else n = clase[pos] == 1 ? PSTR("Aire abierto") : PSTR("Aire cerrado");
   textoP(0, 40, n);
 }

@@ -57,7 +57,7 @@ Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página
 | Estado | Descongelando | Resistencia de desescarche activa |
 | Estado | Goteo | Los 5 minutos tras el desescarche |
 | Última | Aire abierto / Aire cerrado | Posición de la compuerta de la nevera |
-| Última | Aire: probando | Aún no sabe qué posición de la compuerta enfría |
+| Última | Aire: buscando | Aún no ha encontrado el pulso del reed: no sabe si la compuerta está abierta o cerrada |
 | Última | Puerta abierta | Puerta abierta, antes de los 2 minutos |
 | Sondas | -- | En lugar de la temperatura, si esa sonda falla |
 

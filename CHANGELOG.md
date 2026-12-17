@@ -44,6 +44,7 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
   - Sondas: la media de las 32 lecturas se hace con decimales; algo más de resolución y menos saltos.
   - Mínimas/máximas del congelador redondeadas en lugar de truncadas (−17,5 se muestra como −18, no −17).
   - Registro serie: aviso propio cuando el desescarche se corta por fallar las dos sondas del congelador, y "SEGURIDAD: resistencia cortada" (una vez por arranque) si la salvaguarda del bucle principal llega a apagar la resistencia.
+- Compuerta con dos paradas medidas a la vista (16/12/2026, con el panel quitado): cerrada en el pulso del reed y abierta 4,3 s de motor después, perpendicular. Antes usaba cuatro paradas y aprendía cuáles enfriaban; la de media vuelta dejaba la compuerta a medio cerrar (le faltaban unos 35°). La ventana de medida queda solo para el aviso de hielo. La vuelta de mantenimiento cada dos días es ahora de 2 movimientos.
 - Bootloader Optiboot grabado en los dos Nano con la configuración del Uno: el programa se compila y carga como `arduino:avr:uno`. Memoria: 92 % de 32 256 bytes (era 97 % de 30 720).
 
 ### v1.4 — 14/12 (cargada en el Nano, en el banco; sin probar en la nevera)
