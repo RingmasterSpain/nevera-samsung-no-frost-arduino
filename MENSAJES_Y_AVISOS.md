@@ -58,6 +58,7 @@ Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página
 | Estado | Goteo | Los 5 minutos tras el desescarche |
 | Última | Aire abierto / Aire cerrado | Posición de la compuerta de la nevera |
 | Última | Aire: buscando | Aún no ha encontrado el pulso del reed: no sabe si la compuerta está abierta o cerrada |
+| Última | Aire abierto / Aire a medias / Aire cerrado | Posición de la compuerta: abierta del todo, media (~50 %) o cerrada |
 | Última | Puerta abierta | Puerta abierta, antes de los 2 minutos |
 | Sondas | -- | En lugar de la temperatura, si esa sonda falla |
 

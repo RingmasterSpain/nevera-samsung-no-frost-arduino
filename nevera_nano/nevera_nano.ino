@@ -12,7 +12,10 @@
 //
 // QUE HACE
 //   Compresor  por el congelador (consigna +-2) y por la nevera si pasa de consigna+2. 10 min minimo parado y en marcha.
-//   Compuerta  2 paradas medidas a la vista: cerrada en el pulso del reed y abierta 4,3 s de motor despues (perpendicular).
+//   Compuerta  3 posiciones: cerrada en el pulso del reed, media (3,3 s de motor) y abierta (4,3 s, perpendicular).
+//              Cada 15 min con el compresor en marcha: abierta si la nevera esta 2 C por encima, se calienta deprisa
+//              o solo ella pide frio; media si esta algo alta y el que pide es el congelador; cerrada si esta en
+//              consigna y el congelador sigue pidiendo. Por debajo de consigna-1, cerrada al momento.
 //              Se cierra durante el desescarche. Si falla la sonda de la nevera, repite el ciclo aprendido.
 //              Si pasa dos dias sin moverse, da una vuelta completa para que no se pegue.
 //   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Hasta +15 C en cualquiera de las
@@ -166,10 +169,15 @@ int8_t tIniDesc = -128;                        // evaporador al conectar la resi
 void guardaRes() { EEPROM.update(EE_SINRES, sinRes ? 2 : nFallaRes); avisoDesc = sinRes || nFallaRes; }
 
 enum { D_QUIETO, D_BUSCA_PULSO, D_TIEMPO };
-byte dEst = D_QUIETO, pos = 0, pasos = 0, contra = 0;
-byte clase[4] = {2, 1, 0, 0};                  // parada 0 = cerrada (no enfria), 1 = abierta (enfria)
+byte dEst = D_QUIETO, pos = 0, objetivo = 0, destino = 0, contra = 0;
+byte clase[4] = {2, 1, 1, 0};                  // parada 0 = cerrada (no enfria), 1 = abierta, 2 = media (enfrian)
+const unsigned long MEDIA_MS = 3300UL;         // media apertura, ~50 % (estimada: 3000 ms = 40 % a la vista)
+const unsigned long DECIDE_T = 900000UL;       // la apertura se revisa cada 15 min (y al arrancar el compresor)
+bool decideYa = true, vueltaMant = false, rPrevOk = false;
+unsigned long tDecide = 0;
+float rPrev = 0;
 const unsigned long ABRE_MS = 4300UL;          // abierta del todo: 4,3 s de motor tras el pulso del reed (medido a la vista el 16/12/2026)
-bool posConocida = false, vistoAlto = false, falloDamp = false, quiereAbierta = true, flipPend = false;
+bool posConocida = false, vistoAlto = false, falloDamp = false, quiereAbierta = true;
 unsigned long tDamp = 0, tDampFin = 0, durTiempo = 0, periodo = 12000UL;
 unsigned int movimientos = 0;
 byte movDia = 0;
@@ -333,7 +341,7 @@ void setComp(bool on) {
   compOn = on;
   digitalWrite(PIN_COMP, on ? HIGH : LOW);
   tCompCambio = millis();
-  if (on) { arranques++; if (arrInt < 3) arrInt++; eArr = temp[1]; eArrOk = !fallo[1]; evt(F("compresor ON")); } else evt(F("compresor OFF"));
+  if (on) { arranques++; if (arrInt < 3) arrInt++; eArr = temp[1]; eArrOk = !fallo[1]; decideYa = true; evt(F("compresor ON")); } else evt(F("compresor OFF"));
 }
 
 void controlComp() {
@@ -436,8 +444,10 @@ void dampInicia() {
   digitalWrite(PIN_DAMP, HIGH);
   tDamp = millis(); vistoAlto = false;
   movimientos++; if (movInt < 15) movInt++; if (movDia < 250) movDia++;
-  if (!posConocida || pos == 1) dEst = D_BUSCA_PULSO;       // cerrar = girar hasta el pulso del reed
-  else { dEst = D_TIEMPO; durTiempo = ABRE_MS; }             // abrir = 4,3 s desde el pulso
+  // Cerrar (o vuelta de mantenimiento, o de abierta a media) = girar hasta el pulso; desde el pulso se abre por
+  // tiempo; de media a abierta basta con avanzar la diferencia.
+  if (!posConocida || vueltaMant || objetivo == 0 || (pos == 1 && objetivo == 2)) { dEst = D_BUSCA_PULSO; destino = 0; vueltaMant = false; }
+  else { dEst = D_TIEMPO; destino = objetivo; durTiempo = (objetivo == 1 ? ABRE_MS : MEDIA_MS) - (pos == 2 ? MEDIA_MS : 0); }
   evalReset();
 }
 
@@ -446,16 +456,15 @@ void dampFin(bool porPulso) {
   unsigned long dur = millis() - tDamp;
   if (porPulso) falloDamp = false;
   if (dEst == D_BUSCA_PULSO && !porPulso) {    // no llego el pulso: posicion desconocida, se reintenta mas tarde
-    posConocida = false; pasos = 0;
+    posConocida = false;
   } else if (porPulso) {                       // en el pulso: cerrada
-    if (posConocida && pos == 1) {             // apertura + resto hasta el pulso = vuelta entera
-      unsigned long p = ABRE_MS + dur;
+    if (posConocida && pos != 0) {             // apertura + resto hasta el pulso = vuelta entera
+      unsigned long p = (pos == 1 ? ABRE_MS : MEDIA_MS) + dur;
       if (p >= 9000UL && p <= 16000UL) periodo = (periodo * 3 + p) / 4;
     }
     pos = 0; posConocida = true;
-  } else pos = 1;                              // por tiempo desde el pulso: abierta
+  } else pos = destino;                        // por tiempo desde el pulso: abierta o media
   dEst = D_QUIETO; tDampFin = millis(); contra = 0;
-  if (pasos) pasos--;
   evalReset();
   Serial.print(F("EVT,")); Serial.print(millis() / 1000);
   Serial.print(F(",compuerta en parada ")); Serial.print(pos);
@@ -470,16 +479,33 @@ void dampTarea() {
     else if (millis() - tDamp > DAMP_TIMEOUT) { falloDamp = true; evt(F("FALLO compuerta: sin pulso del reed")); dampFin(false); }
   } else if (dEst == D_TIEMPO) {
     if (millis() - tDamp >= durTiempo) dampFin(false);
-  } else if ((pasos || !posConocida) && millis() - tDampFin > (falloDamp ? 300000UL : 2000UL)) {
+  } else if ((objetivo != pos || !posConocida || vueltaMant) && millis() - tDampFin > (falloDamp ? 300000UL : 2000UL)) {
     dampInicia();
   }
 }
 
-// Dos paradas medidas a la vista: 0 cerrada (pulso del reed) y 1 abierta. En el desescarche, cerrada.
-void planifica(bool sondear) {
-  if (!posConocida || dEst != D_QUIETO || pasos) return;
-  byte deseada = (quiereAbierta && fase == NORMAL) ? 1 : 0;
-  if (pos != deseada) pasos = 1;
+// Apertura de la compuerta: 0 cerrada, 2 media, 1 abierta. Cerrar por nevera fria o por desescarche es inmediato; el resto
+// se revisa cada 15 min con el compresor en marcha (y al arrancarlo), para no mover el motor de mas.
+void planifica() {
+  if (fase != NORMAL) { objetivo = 0; return; }
+  if (fallo[2]) { objetivo = quiereAbierta ? 1 : 0; return; }          // sin sonda de nevera: ciclo aprendido
+  float e = temp[2] - consR();
+  if (e <= -HIS_R) { objetivo = 0; rPrevOk = false; return; }
+  if (!compOn) return;
+  if (!decideYa && millis() - tDecide < DECIDE_T) return;
+  bool reciente = rPrevOk && millis() - tDecide <= DECIDE_T + 60000UL;
+  float v = reciente ? temp[2] - rPrev : 0.0;   // cambio de la nevera en los ultimos 15 min (no tras una parada larga)
+  decideYa = false; tDecide = millis(); rPrev = temp[2]; rPrevOk = true;
+  bool pideF = !fallo[0] && temp[0] > consF();  // el congelador aun quiere frio
+  byte o = objetivo;
+  if (e >= 2.0 || v >= 0.75 || adel) o = 1;   // lejos de consigna o calentandose deprisa (puerta)
+  else if (e > HIS_R) o = pideF ? 2 : 1;      // algo alta: media si el frio lo pide el congelador; si solo la nevera, abierta
+  else if (e <= 0.0 && pideF) o = 0;           // en consigna y el congelador cargado: no enfriar la nevera de mas
+  if (o != objetivo) {
+    objetivo = o;
+    Serial.print(F("EVT,")); Serial.print(millis() / 1000); Serial.print(F(",compuerta: "));
+    Serial.println(o == 1 ? F("abrir") : (o == 2 ? F("media") : F("cerrar")));
+  }
 }
 
 void actualizaQuiere() {
@@ -488,7 +514,7 @@ void actualizaQuiere() {
   else if (temp[2] > consR() + HIS_R - (adel ? ADEL_C : 0.0)) q = true;
   else if (temp[2] < consR() - HIS_R) q = false;
   if (q != quiereAbierta) {
-    quiereAbierta = q; flipPend = true; contra = 0;
+    quiereAbierta = q; contra = 0;
     evt(q ? F("nevera pide ABRIR") : F("nevera pide CERRAR"));
   }
 }
@@ -500,12 +526,12 @@ void decide(byte c) {
   Serial.println(c == 1 ? F(" -> ENFRIA") : (c == 2 ? F(" -> NO ENFRIA") : F(" -> dudoso")));
   if (c == 0) return;
   if (c == 1) hielo = false;
-  else if (clase[pos] == 1 && !fallo[0] && temp[0] < setF + 4.0) hielo = true;   // enfriaba y ya no, con el congelador frio
+  else if (pos == 1 && !fallo[0] && temp[0] < setF + 4.0) hielo = true;   // enfriaba y ya no, con el congelador frio
   // Las paradas ya no se aprenden: la ventana solo sirve para el aviso de hielo.
 }
 
 void evalTarea() {
-  bool cond = compOn && fase == NORMAL && dEst == D_QUIETO && !pasos && posConocida && !fallo[2] && !puertaAb;
+  bool cond = compOn && fase == NORMAL && dEst == D_QUIETO && objetivo == pos && posConocida && !fallo[2] && !puertaAb;
   if (!cond) { evalReset(); return; }
   if (evalFase == 0) {
     if (millis() - tEval >= ASIENTO) { evalFase = 1; tEval = millis(); rIni = temp[2]; }
@@ -649,7 +675,7 @@ void diaTarea() {
   }
   if (onMin >= 120) { fracAb = (fracAb * 3 + (unsigned long)abMin * 100 / onMin) / 4; if (fracAb < 10) fracAb = 10; EEPROM.update(EE_FRAC, fracAb); }
   if (dias % 2 == 0) {
-    if (movDia == 0 && posConocida && dEst == D_QUIETO && !pasos) { pasos = 2; evt(F("compuerta: vuelta de mantenimiento")); }
+    if (movDia == 0 && posConocida && dEst == D_QUIETO && objetivo == 0 && pos == 0) { vueltaMant = true; evt(F("compuerta: vuelta de mantenimiento")); }
     movDia = 0;
   }
   Serial.print(F("EVT,")); Serial.print(millis() / 1000); Serial.print(F(",dia ")); Serial.print(dias);
@@ -917,7 +943,7 @@ void pintaMain() {
   if (puertaAb) n = PSTR("Puerta abierta");
   else if (vacaciones) n = PSTR("Vacaciones");
   else if (!posConocida) n = PSTR("Aire: buscando");
-  else n = clase[pos] == 1 ? PSTR("Aire abierto") : PSTR("Aire cerrado");
+  else n = pos == 1 ? PSTR("Aire abierto") : (pos == 2 ? PSTR("Aire a medias") : PSTR("Aire cerrado"));
   textoP(0, 40, n);
 }
 
@@ -1187,8 +1213,7 @@ void loop() {
     controlComp();
     evalTarea();
     erroresTarea();
-    if (flipPend && dEst == D_QUIETO && !pasos && posConocida) { planifica(true); flipPend = false; }
-    else planifica(false);
+    planifica();
   }
   if (ahora - tPinta >= 300) { tPinta = ahora; pinta(); }
   if (ahora - tMin >= 60000UL) { tMin += 60000UL; minutoTarea(); }
