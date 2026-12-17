@@ -56,7 +56,6 @@ Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página
 | Estado | Preenfriando | Antes de cada desescarche automático: el congelador baja 3 °C por debajo de la consigna (90 minutos como mucho) |
 | Estado | Descongelando | Resistencia de desescarche activa |
 | Estado | Goteo | Los 5 minutos tras el desescarche |
-| Última | Aire abierto / Aire cerrado | Posición de la compuerta de la nevera |
 | Última | Aire: buscando | Aún no ha encontrado el pulso del reed: no sabe si la compuerta está abierta o cerrada |
 | Última | Aire abierto / Aire a medias / Aire cerrado | Posición de la compuerta: abierta del todo, media (~50 %) o cerrada |
 | Última | Puerta abierta | Puerta abierta, antes de los 2 minutos |
