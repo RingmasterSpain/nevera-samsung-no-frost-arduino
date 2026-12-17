@@ -25,7 +25,8 @@
 //              media si esta algo alta (+1 a +2) y pide el congelador; cerrada si esta en consigna y el congelador
 //              sigue pidiendo. Por debajo de consigna-1 y en el desescarche, cerrada al momento.
 //              Sin sonda de nevera, repite el % de apertura aprendido. Si pasa dos dias sin moverse, da una vuelta.
-//   Desescarche adaptativo: cada 6 a 12 h de compresor segun lo que tarde el anterior. Antes, preenfriado: congelador
+//   Desescarche adaptativo: cada 6 a 24 h de compresor segun lo que tarde el anterior (si tarda poco, 2 h mas cada
+//              vez), y como mucho cada 3 dias de reloj. Antes, preenfriado: congelador
 //              3 C por debajo de la consigna (90 min como mucho). Resistencia (150 W) hasta +15 C en cualquiera de las
 //              dos sondas del congelador o 45 min; luego 5 min de goteo. Tras un apagado, el primero llega como mucho
 //              a las 4 h. Si en dos seguidos el evaporador sube menos de la mitad de lo habitual, modo SIN RESISTENCIA:
@@ -91,7 +92,8 @@ const unsigned long MIN_OFF = 600000UL, MIN_ON = 600000UL;
 const unsigned long EMERG_ON = 1200000UL, EMERG_OFF = 1200000UL;   // sin sonda de congelador: 20 min si / 20 no
 
 // ---- Desescarche ----
-const unsigned int DESC_MIN = 360, DESC_INI = 480, DESC_TOPE = 720;  // minutos de compresor entre desescarches
+const unsigned int DESC_MIN = 360, DESC_INI = 480, DESC_TOPE = 1440; // minutos de compresor entre desescarches (6 a 24 h)
+const unsigned int DESC_MAX_H = 72;            // y como mucho 3 dias de reloj desde el anterior, aunque el compresor trabaje poco
 const float DESC_FIN_TEMP = 15.0;              // 15 C: la resistencia pasa junto al tubo de la sonda (16/12/2026)
 // La resistencia nueva es de 150 W (la original era de 310 W): los tiempos van al doble, mas o menos. Son estimaciones
 // hasta ver el primer desescarche real: tope 45 min (25 sin sonda de evaporador).
@@ -127,7 +129,7 @@ const unsigned int RELE_MIN = 20, MARCHA_MAX = 480;   // rele pegado: 20 min par
 // ---- EEPROM ----
 const unsigned int MAGIC = 0x4E35;
 const int EE_MAGIC = 0, EE_COMPMIN = 2, EE_NDESC = 4, EE_SETR = 6, EE_SETF = 7, EE_OFS = 8, EE_ALNIV = 11, EE_ALTEMP = 12,
-          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_HTOT = 22, EE_CTOT = 26, EE_NENC = 30, EE_USO = 32, EE_LOG = 64, EE_HIST = 864, EE_SUBIDA = 873, EE_SINRES = 874, EE_SINABRIR = 875, EE_PVISTA = 877;   // historial: 3 fallos de 3 bytes (codigo y hora)
+          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_HTOT = 22, EE_CTOT = 26, EE_NENC = 30, EE_USO = 32, EE_LOG = 64, EE_HIST = 864, EE_SUBIDA = 873, EE_SINRES = 874, EE_SINABRIR = 875, EE_PVISTA = 877, EE_HDESC = 878;   // historial: 3 fallos de 3 bytes (codigo y hora)
 const byte LOG_N = 100, USO_N = 30, HIST_N = 3;
 struct Reg { unsigned int seq; int8_t f, e, r; byte flags, marcha, mov; };   // 8 bytes
 
@@ -159,6 +161,7 @@ void salVacaciones() {
 bool compOn = false, quiereComp = false, preenf = false;
 unsigned long tPre = 0;
 unsigned long tCompCambio = 0;
+unsigned int horasDesc = 0;                    // horas de reloj desde el ultimo desescarche
 unsigned int arranques = 0, compMin = 0, nDesc = 0, seq = 0, descCada = DESC_INI;
 byte arrInt = 0, marchaInt = 0, movInt = 0, logHead = 0, logCnt = 0;
 bool primerReg = true, descForzado = false;
@@ -382,7 +385,7 @@ void descTarea() {
     {
       // Preenfriado: al tocar desescarche, primero se baja el congelador 3 C (o 90 min como mucho) para que los
       // alimentos empiecen con margen. El forzado y el que llega sin sonda de congelador no lo hacen.
-      bool toca = !sinRes && compMin >= descCada;
+      bool toca = !sinRes && (compMin >= descCada || horasDesc >= DESC_MAX_H);
       if (!toca) preenf = false;
       else if (!preenf && !descForzado && !fallo[0]) { preenf = true; tPre = millis(); evt(F("preenfriado: inicio")); }
       bool listo = !preenf || fallo[0] || temp[0] <= consF() - PRE_DELTA || millis() - tPre >= PRE_MAX;
@@ -428,10 +431,10 @@ void descTarea() {
         if (fallo[1] || fallaRes) descCada = DESC_INI;             // sin sonda o sin calor: intervalo fijo
         else if (!porTemp) descCada -= 120;                        // no llego a fundir todo: mucho hielo
         else if (dur > DESC_LENTO) descCada -= 60;                 // tardo mucho: desescarchar antes
-        else if (dur < DESC_RAPIDO && compMin >= descCada) descCada += 60;   // tardo poco: se puede espaciar
+        else if (dur < DESC_RAPIDO && compMin >= descCada) descCada += 120;  // tardo poco (poco hielo): 2 h de compresor mas
         if (descCada < DESC_MIN) descCada = DESC_MIN;
         if (descCada > DESC_TOPE) descCada = DESC_TOPE;
-        nDesc++; compMin = 0;
+        nDesc++; compMin = 0; horasDesc = 0; EEPROM.put(EE_HDESC, horasDesc);
         EEPROM.put(EE_COMPMIN, compMin); EEPROM.put(EE_NDESC, nDesc); EEPROM.put(EE_DESCCADA, descCada);
         if (sinSondas) evt(F("desesc cortado: fallan las dos sondas del congelador"));
         Serial.print(F("EVT,")); Serial.print(millis() / 1000);
@@ -659,9 +662,10 @@ void mmActualiza() {
 void horaTarea() {
   hIdx = (hIdx + 1) % 24; mmReset(hIdx);
   hTot++;
+  if (horasDesc < 60000U) horasDesc++;
   if (puertaVista && sinAbrir < 60000U) sinAbrir++;
   if (hTot % 3 == 0) {                         // contadores a la EEPROM cada 3 h, para alargar su vida
-    EEPROM.put(EE_COMPMIN, compMin); EEPROM.put(EE_HTOT, hTot); EEPROM.put(EE_CTOT, cTot); EEPROM.put(EE_SINABRIR, sinAbrir);
+    EEPROM.put(EE_COMPMIN, compMin); EEPROM.put(EE_HTOT, hTot); EEPROM.put(EE_CTOT, cTot); EEPROM.put(EE_SINABRIR, sinAbrir); EEPROM.put(EE_HDESC, horasDesc);
   }
   if (puertaVista && sinAbrir >= VAC_H && !vacaciones) { vacaciones = true; evt(F("vacaciones: inicio")); }
   if (alNivel) {
@@ -1128,7 +1132,7 @@ void cargaEeprom() {
     EEPROM.put(EE_HTOT, (unsigned long)0); EEPROM.put(EE_CTOT, (unsigned long)0); EEPROM.put(EE_NENC, (unsigned int)0);
     EEPROM.update(EE_BASE, 0); EEPROM.update(EE_AVISO, 0); EEPROM.update(EE_FRAC, 40); EEPROM.update(EE_USOHEAD, 0);
     for (byte i = 0; i < HIST_N * 3; i++) EEPROM.update(EE_HIST + i, 0xFF);
-    EEPROM.update(EE_SUBIDA, 0); EEPROM.update(EE_SINRES, 0); EEPROM.put(EE_SINABRIR, (unsigned int)0); EEPROM.update(EE_PVISTA, 0);
+    EEPROM.update(EE_SUBIDA, 0); EEPROM.update(EE_SINRES, 0); EEPROM.put(EE_HDESC, (unsigned int)0); EEPROM.put(EE_SINABRIR, (unsigned int)0); EEPROM.update(EE_PVISTA, 0);
     EEPROM.put(EE_MAGIC, MAGIC);
   }
   EEPROM.get(EE_COMPMIN, compMin); EEPROM.get(EE_NDESC, nDesc);
@@ -1149,7 +1153,8 @@ void cargaEeprom() {
   nFallaRes = EEPROM.read(EE_SINRES); if (nFallaRes > 2) nFallaRes = 0;
   sinRes = nFallaRes == 2; if (sinRes) nFallaRes = 0;
   avisoDesc = sinRes || nFallaRes;
-  if (compMin > 2000) compMin = 0;
+  EEPROM.get(EE_HDESC, horasDesc); if (horasDesc > 1000) horasDesc = 0;
+  if (compMin > 3000) compMin = 0;
   if (compMin + 240 < descCada) compMin = descCada - 240;         // tras un apagado, desescarche a las 4 h como mucho
   if (alNivel > 2 || alHoras > CORTE_HORAS || !alHoras) alNivel = 0;
   if (fracAb < 10 || fracAb > 100) fracAb = 40;
