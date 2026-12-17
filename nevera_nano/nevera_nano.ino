@@ -12,7 +12,8 @@
 //
 // QUE HACE
 //   Compresor  por el congelador (consigna +-2) y por la nevera si pasa de consigna+2. 10 min minimo parado y en marcha.
-//   Compuerta  3 posiciones: cerrada en el pulso del reed, media (3,3 s de motor) y abierta (4,3 s, perpendicular).
+//   Compuerta  3 posiciones: cerrada en el pulso del reed, abierta (4,3 s de motor, perpendicular) y media, a 3,3 s
+//              o a 5,8 s (pasada la perpendicular), segun cual quede de camino; el motor solo gira en un sentido.
 //              Cada 15 min con el compresor en marcha: abierta si la nevera esta 2 C por encima, se calienta deprisa
 //              o solo ella pide frio; media si esta algo alta y el que pide es el congelador; cerrada si esta en
 //              consigna y el congelador sigue pidiendo. Por debajo de consigna-1, cerrada al momento.
@@ -170,13 +171,17 @@ void guardaRes() { EEPROM.update(EE_SINRES, sinRes ? 2 : nFallaRes); avisoDesc =
 
 enum { D_QUIETO, D_BUSCA_PULSO, D_TIEMPO };
 byte dEst = D_QUIETO, pos = 0, objetivo = 0, destino = 0, contra = 0;
-byte clase[4] = {2, 1, 1, 0};                  // parada 0 = cerrada (no enfria), 1 = abierta, 2 = media (enfrian)
-const unsigned long MEDIA_MS = 3300UL;         // media apertura, ~50 % (estimada: 3000 ms = 40 % a la vista)
+byte clase[4] = {2, 1, 1, 1};                  // parada 0 = cerrada (no enfria); 1 abierta, 2 y 3 media (enfrian)
+const unsigned long ABRE_MS = 4300UL;          // abierta del todo: 4,3 s de motor tras el pulso del reed (medido a la vista el 16/12/2026)
+// Posiciones en ms de motor desde el pulso. La media esta a los dos lados de la abierta: 2 antes (abriendose) y 3 despues
+// (pasada la perpendicular, cerrandose por el otro lado). Asi de abierta a media basta con avanzar 1,5 s.
+const unsigned long MEDIA_MS = 3300UL, MEDIA2_MS = 5800UL;   // ~50 %, estimadas (3000 ms = 40 %, 6000 ms = ~40 %)
+unsigned long msPos(byte p) { return p == 1 ? ABRE_MS : (p == 2 ? MEDIA_MS : (p == 3 ? MEDIA2_MS : 0)); }
+bool enObjetivo() { return objetivo == 2 ? (pos == 2 || pos == 3) : pos == objetivo; }
 const unsigned long DECIDE_T = 900000UL;       // la apertura se revisa cada 15 min (y al arrancar el compresor)
 bool decideYa = true, vueltaMant = false, rPrevOk = false;
 unsigned long tDecide = 0;
 float rPrev = 0;
-const unsigned long ABRE_MS = 4300UL;          // abierta del todo: 4,3 s de motor tras el pulso del reed (medido a la vista el 16/12/2026)
 bool posConocida = false, vistoAlto = false, falloDamp = false, quiereAbierta = true;
 unsigned long tDamp = 0, tDampFin = 0, durTiempo = 0, periodo = 12000UL;
 unsigned int movimientos = 0;
@@ -446,8 +451,9 @@ void dampInicia() {
   movimientos++; if (movInt < 15) movInt++; if (movDia < 250) movDia++;
   // Cerrar (o vuelta de mantenimiento, o de abierta a media) = girar hasta el pulso; desde el pulso se abre por
   // tiempo; de media a abierta basta con avanzar la diferencia.
-  if (!posConocida || vueltaMant || objetivo == 0 || (pos == 1 && objetivo == 2)) { dEst = D_BUSCA_PULSO; destino = 0; vueltaMant = false; }
-  else { dEst = D_TIEMPO; destino = objetivo; durTiempo = (objetivo == 1 ? ABRE_MS : MEDIA_MS) - (pos == 2 ? MEDIA_MS : 0); }
+  // Solo se avanza: abrir desde cerrada o media (2), media desde cerrada (2) o desde abierta (3). Lo demas, al pulso.
+  if (!posConocida || vueltaMant || objetivo == 0 || (pos == 3 && objetivo == 1)) { dEst = D_BUSCA_PULSO; destino = 0; vueltaMant = false; }
+  else { dEst = D_TIEMPO; destino = objetivo == 2 ? (pos == 1 ? 3 : 2) : 1; durTiempo = msPos(destino) - msPos(pos); }
   evalReset();
 }
 
@@ -459,7 +465,7 @@ void dampFin(bool porPulso) {
     posConocida = false;
   } else if (porPulso) {                       // en el pulso: cerrada
     if (posConocida && pos != 0) {             // apertura + resto hasta el pulso = vuelta entera
-      unsigned long p = (pos == 1 ? ABRE_MS : MEDIA_MS) + dur;
+      unsigned long p = msPos(pos) + dur;
       if (p >= 9000UL && p <= 16000UL) periodo = (periodo * 3 + p) / 4;
     }
     pos = 0; posConocida = true;
@@ -479,7 +485,7 @@ void dampTarea() {
     else if (millis() - tDamp > DAMP_TIMEOUT) { falloDamp = true; evt(F("FALLO compuerta: sin pulso del reed")); dampFin(false); }
   } else if (dEst == D_TIEMPO) {
     if (millis() - tDamp >= durTiempo) dampFin(false);
-  } else if ((objetivo != pos || !posConocida || vueltaMant) && millis() - tDampFin > (falloDamp ? 300000UL : 2000UL)) {
+  } else if ((!enObjetivo() || !posConocida || vueltaMant) && millis() - tDampFin > (falloDamp ? 300000UL : 2000UL)) {
     dampInicia();
   }
 }
@@ -531,7 +537,7 @@ void decide(byte c) {
 }
 
 void evalTarea() {
-  bool cond = compOn && fase == NORMAL && dEst == D_QUIETO && objetivo == pos && posConocida && !fallo[2] && !puertaAb;
+  bool cond = compOn && fase == NORMAL && dEst == D_QUIETO && enObjetivo() && posConocida && !fallo[2] && !puertaAb;
   if (!cond) { evalReset(); return; }
   if (evalFase == 0) {
     if (millis() - tEval >= ASIENTO) { evalFase = 1; tEval = millis(); rIni = temp[2]; }
@@ -943,7 +949,7 @@ void pintaMain() {
   if (puertaAb) n = PSTR("Puerta abierta");
   else if (vacaciones) n = PSTR("Vacaciones");
   else if (!posConocida) n = PSTR("Aire: buscando");
-  else n = pos == 1 ? PSTR("Aire abierto") : (pos == 2 ? PSTR("Aire a medias") : PSTR("Aire cerrado"));
+  else n = pos == 1 ? PSTR("Aire abierto") : (pos >= 2 ? PSTR("Aire a medias") : PSTR("Aire cerrado"));
   textoP(0, 40, n);
 }
 
