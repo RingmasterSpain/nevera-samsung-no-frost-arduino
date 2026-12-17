@@ -106,7 +106,7 @@ const byte CORTE_REPITE[] PROGMEM = {1, 13, 37, 47, 53, 83, 97, 106, 126, 137, 1
 const float ALTA_TEMP = -10.0;
 const unsigned int ALTA_MIN = 30, ALTA_GRACIA = 360;  // media hora; no se mira en las 6 h tras encender
 const unsigned int ALTA_TRAS_DESC = 45;               // ni en los 45 min siguientes a un desescarche
-const float NEV_CAL = 10.0;                           // nevera por encima de esto 2 h: fallo "Nevera >10C"
+const float NEV_CAL = 4.0;                            // nevera 4 C por encima de su consigna 2 h: fallo "Nevera caliente"
 const unsigned int NEV_CAL_MIN = 120;
 const unsigned int POT_COMP_W = 110;                  // consumo medio con el compresor en marcha, en vatios
 const byte USO_TOPE = 85;                             // % de compresor que avisa siempre
@@ -126,7 +126,7 @@ float temp[3] = {0, 0, 0};
 bool fallo[3] = {true, true, true}, iniciado[3] = {false, false, false};
 byte malas[3] = {0, 0, 0};
 int8_t ofs[3] = {0, 0, 0};                     // correccion de cada sonda, en decimas de grado
-int8_t setR = 3, setF = -18;
+int8_t setR = 8, setF = -18;                   // nevera a 8 C por defecto (17/12/2026: a 3-5 C se helaban latas)
 // Modo vacaciones: 15 dias sin abrir la puerta -> nevera a 10 C y congelador a -18 C. Se quita al abrirla o tocar el
 // boton. Solo funciona si alguna vez se ha visto abrirse la puerta (sin interruptor conectado no entraria nunca).
 const unsigned int VAC_H = 360;
@@ -219,7 +219,7 @@ const unsigned int GRAVES = 0x01FF;
 // Textos completos (sin acentos: la fuente no los tiene). En la pantalla principal pasan letra a letra por la franja negra.
 const char E3[] PROGMEM = "Error compuerta";              // el motor gira 30 s y no llega el pulso del reed
 const char E4[] PROGMEM = "Congelador >-10C";             // media hora por encima de -10
-const char E5[] PROGMEM = "Nevera >10C";                  // dos horas por encima de 10
+const char E5[] PROGMEM = "Nevera caliente";              // dos horas 4 C por encima de la consigna
 const char E6[] PROGMEM = "Error resistencia desescarche"; // el desescarche acaba por tiempo con el evaporador bajo cero
 const char E7[] PROGMEM = "Compresor no enfria";          // 30 min de compresor y el evaporador no baja
 const char E8[] PROGMEM = "Rele compresor pegado";        // compresor parado 20 min y el congelador 8 grados bajo la consigna
@@ -675,7 +675,7 @@ void minutoTarea() {
       if (t > maxAl) maxAl = t;
     }
   } else if (fallo[0] || temp[0] < ALTA_TEMP - 2.0) { if (altaTemp) huboAlta = true; altaMin = 0; altaTemp = false; }
-  float lim = vacaciones ? NEV_CAL + 5.0 : NEV_CAL;
+  float lim = consR() + NEV_CAL;               // con 8 C salta a 12; en vacaciones (10 C), a 14
   if (!fallo[2] && temp[2] > lim) {
     if (fase == NORMAL && minutos > ALTA_GRACIA && nevMin < 60000U) nevMin++;
     if (nevMin >= NEV_CAL_MIN) nevCal = true;
@@ -773,7 +773,7 @@ bool enAlarma() { return alNivel && pagina == P_MAIN && !verTemps; }
 
 void pulsaCorta() {
   tLuzLcd = millis(); tUI = millis();          // cada toque enciende la luz y pasa a la pagina siguiente
-  if (pagina == P_AJ_R) { setR++; if (setR > 6) setR = 2; }
+  if (pagina == P_AJ_R) { setR++; if (setR > 10) setR = 2; }
   else if (pagina == P_AJ_F) { setF -= 2; if (setF < -22) setF = -16; }
   else if (pagina == P_AJ_H) ajRes = !ajRes;
   else if (enAlarma()) { verTemps = true; tVer = millis(); }
@@ -1085,7 +1085,7 @@ void cargaEeprom() {
     for (byte i = 0; i < LOG_N; i++) EEPROM.put(EE_LOG + (int)i * 8, (unsigned int)0xFFFF);
     for (byte i = 0; i < USO_N; i++) EEPROM.update(EE_USO + i, 0);
     EEPROM.put(EE_COMPMIN, (unsigned int)0); EEPROM.put(EE_NDESC, (unsigned int)0);
-    EEPROM.update(EE_SETR, (byte)(int8_t)3); EEPROM.update(EE_SETF, (byte)(int8_t) - 18);
+    EEPROM.update(EE_SETR, (byte)(int8_t)8); EEPROM.update(EE_SETF, (byte)(int8_t) - 18);
     for (byte i = 0; i < 3; i++) EEPROM.update(EE_OFS + i, 0);
     EEPROM.update(EE_ALNIV, 0); EEPROM.update(EE_ALTEMP, 0); EEPROM.update(EE_ALHORAS, 0);
     EEPROM.put(EE_DESCCADA, DESC_INI); EEPROM.put(EE_DIAS, (unsigned int)0);
@@ -1103,7 +1103,7 @@ void cargaEeprom() {
   usoBase = EEPROM.read(EE_BASE); avisoRend = EEPROM.read(EE_AVISO) == 1; fracAb = EEPROM.read(EE_FRAC);
   EEPROM.get(EE_HTOT, hTot); EEPROM.get(EE_CTOT, cTot); EEPROM.get(EE_NENC, nEnc);
   nEnc++; EEPROM.put(EE_NENC, nEnc);
-  if (setR < 2 || setR > 6) setR = 3;
+  if (setR < 2 || setR > 10) setR = 8;
   if (setF < -22 || setF > -16) setF = -18;
   if (descCada < DESC_MIN || descCada > DESC_TOPE) descCada = DESC_INI;
   EEPROM.get(EE_SINABRIR, sinAbrir); puertaVista = EEPROM.read(EE_PVISTA) == 1;

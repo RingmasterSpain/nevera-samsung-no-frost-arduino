@@ -36,6 +36,7 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 - Modo vacaciones automático: tras 15 días sin abrir la puerta, nevera a 10 °C y congelador a −18 °C; vuelve a lo normal al abrir la puerta o tocar el botón. Solo se activa si el interruptor de puerta ha funcionado alguna vez. En pantalla, "Vacaciones"; la alarma de nevera caliente pasa a 15 °C mientras dura.
 - Adelanto por apertura de puerta: al cerrarla tras 20 s o más abierta, durante 15 minutos la nevera pide frío 1,5 °C antes (compresor y compuerta).
 - Fin del desescarche a +15 °C en vez de +10 °C: la resistencia nueva pasa junto al tubo donde va la sonda del evaporador y esta llegaría a la temperatura antes que el resto.
+- Nevera a 8 °C por defecto (antes 3 °C; con 3–5 °C se llegaban a helar latas) y ajuste de 2 a 10 °C. La alarma "Nevera >10C" pasa a ser "Nevera caliente": 4 °C por encima de la consigna durante dos horas.
 - Memoria: 96 %.
 
 ### v1.4 — 14/12 (cargada en el Nano, en el banco; sin probar en la nevera)

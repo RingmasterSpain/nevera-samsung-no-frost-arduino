@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 560" font-family="Arial, Helvetica, sans-serif">
+  <rect width="820" height="560" fill="#ffffff"/>
+  <text x="410" y="34" font-size="22" font-weight="bold" text-anchor="middle" fill="#222">Grabar el bootloader del Nano con un Mega 2560</text>
+  <text x="410" y="58" font-size="14" text-anchor="middle" fill="#555">El Mega lleva cargado ArduinoISP y va al PC por USB. El Nano, suelto: sin USB y sin la pantalla Nokia.</text>
+
+  <!-- Mega -->
+  <rect x="60" y="90" width="230" height="330" rx="10" fill="#1f5f8b"/>
+  <text x="175" y="122" font-size="20" font-weight="bold" text-anchor="middle" fill="#fff">MEGA 2560</text>
+  <text x="175" y="142" font-size="12" text-anchor="middle" fill="#cfe3f1">(programador, USB al PC)</text>
+
+  <!-- Nano -->
+  <rect x="530" y="90" width="230" height="330" rx="10" fill="#2e7d4f"/>
+  <text x="645" y="122" font-size="20" font-weight="bold" text-anchor="middle" fill="#fff">NANO</text>
+  <text x="645" y="142" font-size="12" text-anchor="middle" fill="#d4efdf">(se alimenta del Mega)</text>
+
+  <!-- filas: y = 180, 220, 260, 300, 340, 380 -->
+  <g font-size="16" font-weight="bold">
+    <!-- Mega labels -->
+    <text x="270" y="186" text-anchor="end" fill="#fff">D10</text>
+    <text x="270" y="226" text-anchor="end" fill="#fff">D51 (MOSI)</text>
+    <text x="270" y="266" text-anchor="end" fill="#fff">D50 (MISO)</text>
+    <text x="270" y="306" text-anchor="end" fill="#fff">D52 (SCK)</text>
+    <text x="270" y="346" text-anchor="end" fill="#fff">5V</text>
+    <text x="270" y="386" text-anchor="end" fill="#fff">GND</text>
+    <!-- Nano labels -->
+    <text x="550" y="186" fill="#fff">RST</text>
+    <text x="550" y="226" fill="#fff">D11</text>
+    <text x="550" y="266" fill="#fff">D12</text>
+    <text x="550" y="306" fill="#fff">D13</text>
+    <text x="550" y="346" fill="#fff">5V</text>
+    <text x="550" y="386" fill="#fff">GND</text>
+  </g>
+
+  <!-- pines -->
+  <g fill="#ffd54f" stroke="#333" stroke-width="1">
+    <circle cx="290" cy="180" r="6"/><circle cx="290" cy="220" r="6"/><circle cx="290" cy="260" r="6"/>
+    <circle cx="290" cy="300" r="6"/><circle cx="290" cy="340" r="6"/><circle cx="290" cy="380" r="6"/>
+    <circle cx="530" cy="180" r="6"/><circle cx="530" cy="220" r="6"/><circle cx="530" cy="260" r="6"/>
+    <circle cx="530" cy="300" r="6"/><circle cx="530" cy="340" r="6"/><circle cx="530" cy="380" r="6"/>
+  </g>
+
+  <!-- cables -->
+  <g stroke-width="5" stroke-linecap="round">
+    <line x1="296" y1="180" x2="524" y2="180" stroke="#f39c12"/>
+    <line x1="296" y1="220" x2="524" y2="220" stroke="#3498db"/>
+    <line x1="296" y1="260" x2="524" y2="260" stroke="#9b59b6"/>
+    <line x1="296" y1="300" x2="524" y2="300" stroke="#27ae60"/>
+    <line x1="296" y1="340" x2="524" y2="340" stroke="#e74c3c"/>
+    <line x1="296" y1="380" x2="524" y2="380" stroke="#222"/>
+  </g>
+  <g font-size="13" text-anchor="middle" fill="#333">
+    <text x="410" y="172">reset del Nano</text>
+    <text x="410" y="212">datos al Nano</text>
+    <text x="410" y="252">datos del Nano</text>
+    <text x="410" y="292">reloj</text>
+    <text x="410" y="332">alimentación</text>
+    <text x="410" y="372">masa</text>
+  </g>
+
+  <!-- condensador -->
+  <rect x="60" y="440" width="700" height="100" rx="8" fill="#fff8e1" stroke="#e0a800"/>
+  <text x="80" y="466" font-size="15" font-weight="bold" fill="#7a5a00">Solo si la grabación falla la primera vez:</text>
+  <text x="80" y="490" font-size="14" fill="#333">condensador de 10 µF entre RESET y GND del MEGA (patilla corta / negativo a GND), puesto DESPUÉS</text>
+  <text x="80" y="510" font-size="14" fill="#333">de cargar ArduinoISP. Evita que el Mega se reinicie al abrir el puerto. Quitarlo para volver a cargarle programas.</text>
+  <text x="80" y="530" font-size="13" fill="#666">Los pines 50-51-52 del Mega están en la doble fila del fondo; también salen por su conector ICSP de 6 patillas.</text>
+</svg>
