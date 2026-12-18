@@ -1074,7 +1074,7 @@ void pintaInfo1() {                            // datos generales
   snprintf_P(b, 15, PSTR("Encendidos %u"), nEnc); texto(0, 18, b);
   snprintf_P(b, 15, PSTR("Total %lu h"), hTot); texto(0, 26, b);
   snprintf_P(b, 15, PSTR("  = %lu dias"), hTot / 24); texto(0, 34, b);
-  snprintf_P(b, 15, PSTR("Ahora %lu h"), minutos / 60); texto(0, 42, b);
+  snprintf_P(b, 15, PSTR("Ahora %lu h"), minutos / 60); texto(0, 41, b);   // en 42 la ultima fila de puntos caia fuera de la pantalla (visto en la nevera el 17/12)
 }
 
 void pintaInfo2() {                            // datos del compresor
@@ -1086,7 +1086,7 @@ void pintaInfo2() {                            // datos del compresor
   snprintf_P(b, 15, PSTR("Gasto %lu kWh"), wh / 1000); texto(0, 26, b);
   unsigned long d10 = hTot >= 24 ? wh * 24 / hTot / 100 : 0;        // decimas de kWh al dia
   snprintf_P(b, 15, PSTR("Dia %lu.%lu kWh"), d10 / 10, d10 % 10); texto(0, 34, b);
-  snprintf_P(b, 15, PSTR("Desescarch %u"), nDesc); texto(0, 42, b);
+  snprintf_P(b, 15, PSTR("Desescarch %u"), nDesc); texto(0, 41, b);   // en 42 la ultima fila de puntos caia fuera de la pantalla (visto en la nevera el 17/12)
 }
 
 void pinta() {

@@ -59,6 +59,7 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
   - Temperaturas de la pantalla principal centradas bajo su rótulo, tengan los dígitos que tengan.
   - Ajuste: fila de recuadros con los valores posibles y el elegido relleno.
   - Con un fallo grave sin confirmar, 2 pitidos cada vez que se abre la puerta.
+  - Páginas de datos generales y del compresor: la última línea sube un punto; su fila inferior quedaba fuera de la pantalla (visto en un vídeo de la nevera del 17/12).
 - Bootloader Optiboot grabado en los dos Nano con la configuración del Uno: el programa se compila y carga como `arduino:avr:uno`. Memoria: 92 % de 32 256 bytes (era 97 % de 30 720).
 
 ### v1.4 — 14/12 (cargada en el Nano, en el banco; sin probar en la nevera)
