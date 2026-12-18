@@ -52,7 +52,8 @@
 //              y desescarches. Despues pasa a las temperaturas.
 //   Fallos     cada fallo tiene su mensaje (lista en ERR_TXT y en MENSAJES_Y_AVISOS.md); la ultima linea los muestra en
 //              una franja negra, con el texto desplazandose si no cabe; la pagina FALLOS los lista. Dos pitidos al
-//              aparecer uno nuevo. Con un fallo GRAVE la luz parpadea 6 s cada minuto (3 s con la puerta abierta) hasta
+//              aparecer uno nuevo (los avisos no graves salen en texto normal, sin franja). Con un fallo GRAVE la luz
+//              parpadea 6 s cada minuto (3 s con la puerta abierta) y suenan 2 pitidos al abrir la puerta, hasta
 //              confirmarlo con 1,5 s de boton. Los 3 ultimos fallos quedan en la EEPROM (pagina de historial).
 //   Registro   un dato cada 30 min en la EEPROM (50 h, en anillo) y por el puerto serie (9600). Estado cada 10 s.
 //              Los contadores (horas, compresor, minutos hasta el desescarche, dias sin abrir) se guardan cada 3 h.
@@ -784,6 +785,7 @@ void puertaTarea() {                           // se llama cada 50 ms
     else if (millis() - tPuerta >= ADEL_ABIERTA) { adel = true; tAdel = millis(); }
     puertaAb = ab; tPuerta = millis(); proxPito = PUERTA_PITA; tLuzLcd = millis();
     evt(ab ? F("puerta abierta") : F("puerta cerrada"));
+    if (ab && (errores & GRAVES & ~ackMask)) bip(2);   // fallo grave sin confirmar: avisa a quien abre
   }
   unsigned long d = millis() - tPuerta;
   digitalWrite(PIN_LUZ, (puertaAb && d < PUERTA_LUZ) ? HIGH : LOW);
@@ -920,8 +922,8 @@ void fMedio(char* d, int8_t h) {               // medios grados a texto con un d
 void pintaMain() {
   char b[16];
   textoP(0, 0, PSTR("Nevera")); textoP(46, 0, PSTR("Congel"));
-  fTemp(b, 2, true); texto(0, 11, b, 2);
-  fTemp(b, 0, false); texto(46, 11, b, 2);
+  fTemp(b, 2, true); texto(19 - strlen(b) * 6, 11, b, 2);     // cada numero, centrado bajo su rotulo
+  fTemp(b, 0, false); texto(65 - strlen(b) * 6, 11, b, 2);
   barra(29, 1);
   unsigned int m = (millis() - tCompCambio) / 60000UL; if (m > 999) m = 999;
   if (fase == D_GOTEO) strcpy_P(b, PSTR("Goteo"));
@@ -935,7 +937,7 @@ void pintaMain() {
   }
   else snprintf_P(b, 15, PSTR("Reposo %um"), m);
   texto(0, 32, b);
-  if (errores) {                               // fallos: franja negra; el texto largo pasa letra a letra
+  if (errores) {                               // fallos graves en franja negra, avisos en texto normal; el texto largo pasa letra a letra
     static byte ord = 0, mqPos = 0, mqEsp = 0;
     char e[ERR_LEN];
     byte n = 0, i;
@@ -947,8 +949,9 @@ void pintaMain() {
     byte len = strlen(e), fin = len > 14 ? len - 14 : 0;
     if (mqPos > fin) mqPos = fin;
     if (mqPos + 14 < ERR_LEN) e[mqPos + 14] = 0;
-    barra(39, 9);
-    texto(1, 40, e + mqPos, 1, false);
+    bool grave = GRAVES >> i & 1;
+    if (grave) barra(39, 9);
+    texto(grave, 40, e + mqPos, 1, !grave);
     if (mqPos == 0 && mqEsp < 5) mqEsp++;      // pausa al principio (1,5 s)
     else if (mqPos < fin) mqPos++;             // avanza una letra en cada refresco
     else if (mqEsp < 10) mqEsp++;              // pausa al final
@@ -976,12 +979,21 @@ void pintaAlarma() {
   else textoP(3, 40, k == 1 ? PSTR("Pulsac. larga") : PSTR(" para anular"));
 }
 
+void caja(byte x, byte y, bool llena) {        // recuadro de 10 x 5, hueco o relleno
+  for (byte i = 0; i < 10; i++) for (byte j = 0; j < 5; j++)
+    if (llena || i == 0 || i == 9 || j == 0 || j == 4) lcd.setPixel(x + i, y + j, true);
+}
+
 void pintaAjuste() {
   char b[8];
   textoP(3, 0, pagina == P_AJ_R ? PSTR("Ajuste nevera") : (pagina == P_AJ_F ? PSTR("Ajuste congel") : PSTR(" Resistencia")));
   if (pagina == P_AJ_H) strcpy_P(b, ajRes ? PSTR("SI") : PSTR("NO"));
   else snprintf_P(b, 8, PSTR("%dC"), pagina == P_AJ_R ? setR : setF);
-  centrado(13, b, 3);
+  centrado(9, b, 3);
+  // un recuadro por valor posible, relleno el elegido: nevera 4..9, congelador -16..-22, resistencia SI/NO
+  byte n = pagina == P_AJ_R ? 6 : (pagina == P_AJ_F ? 4 : 2);
+  byte sel = pagina == P_AJ_R ? setR - 4 : (pagina == P_AJ_F ? (-16 - setF) / 2 : !ajRes);
+  for (byte i = 0; i < n; i++) caja(43 - n * 6 + i * 12, 32, i == sel);
   textoP(0, 40, pagina == P_AJ_H ? PSTR(" 5 s: guardar") : PSTR("5 s: siguiente"));
 }
 

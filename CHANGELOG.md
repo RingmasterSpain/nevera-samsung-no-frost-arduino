@@ -54,6 +54,11 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 - Compuerta con posiciones medidas a la vista (16/12/2026, con el panel quitado): cerrada en el pulso del reed y abierta 4,3 s de motor después, perpendicular. Antes usaba cuatro paradas y aprendía cuáles enfriaban; la de media vuelta dejaba la compuerta a medio cerrar (le faltaban unos 35°). La ventana de medida queda solo para el aviso de hielo. La vuelta de mantenimiento cada dos días es una vuelta completa desde cerrada.
 - Compuerta con tres posiciones: cerrada, abierta (4,3 s de motor tras el pulso) y media (~50 %, estimada), que puede estar a 3,3 s (abriéndose) o a 5,8 s (pasada la perpendicular): el motor gira en un solo sentido y se elige la que queda de camino, así que de abierta a media basta con avanzar 1,5 s en vez de dar la vuelta. Con el compresor en marcha se revisa al arrancarlo y cada 15 minutos: abierta si la nevera está 2 °C o más por encima de su consigna, sube 0,75 °C o más en 15 minutos (puerta) o es la única que pide frío; media si está algo alta (+1 a +2 °C) y el frío lo pide el congelador; cerrada si está en consigna o por debajo y el congelador sigue pidiendo. Por debajo de consigna − 1 °C, y en el desescarche, se cierra al momento. En pantalla, "Aire a medias".
 - Desescarche espaciado hasta 3 días: el intervalo va de 6 a 24 h de compresor (antes 12 h como máximo) y, si el anterior tardó menos de 20 minutos (poco hielo), el siguiente se aleja 2 h de compresor (antes 1 h). Además se hace como mucho cada 3 días de reloj, aunque el compresor trabaje poco. Las horas desde el último desescarche se guardan en la EEPROM.
+- Pantalla y avisos (18/12, pendiente de cargar):
+  - Los avisos no graves ("Desescarche largo", "Rendimiento bajo"…) salen en texto normal; la franja negra queda solo para los fallos graves.
+  - Temperaturas de la pantalla principal centradas bajo su rótulo, tengan los dígitos que tengan.
+  - Ajuste: fila de recuadros con los valores posibles y el elegido relleno.
+  - Con un fallo grave sin confirmar, 2 pitidos cada vez que se abre la puerta.
 - Bootloader Optiboot grabado en los dos Nano con la configuración del Uno: el programa se compila y carga como `arduino:avr:uno`. Memoria: 92 % de 32 256 bytes (era 97 % de 30 720).
 
 ### v1.4 — 14/12 (cargada en el Nano, en el banco; sin probar en la nevera)

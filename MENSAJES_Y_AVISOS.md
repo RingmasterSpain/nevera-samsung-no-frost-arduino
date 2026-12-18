@@ -15,7 +15,7 @@ La última línea alterna el aviso con "Pulsac. larga" y "para anular". Si hay o
 
 ## Fallos graves
 
-Se muestran en la última línea, en una franja negra. Si el texto no cabe en las 14 letras de la línea, pasa letra a letra (unas 3 por segundo, con una pausa al principio y al final). Al aparecer suenan 2 pitidos cortos y **la luz de la pantalla parpadea 6 segundos cada minuto** (con la puerta abierta, 3 segundos al abrirla y 3 cada minuto) hasta confirmarlos con una pulsación larga. Confirmar no borra el mensaje: sigue visible mientras dure la causa. Si el fallo desaparece y vuelve, avisa de nuevo.
+Se muestran en la última línea, en una franja negra. Si el texto no cabe en las 14 letras de la línea, pasa letra a letra (unas 3 por segundo, con una pausa al principio y al final). Al aparecer suenan 2 pitidos cortos y **la luz de la pantalla parpadea 6 segundos cada minuto** (con la puerta abierta, 3 segundos al abrirla y 3 cada minuto) hasta confirmarlos con una pulsación larga. Mientras estén sin confirmar, además, **suenan 2 pitidos cada vez que se abre la puerta**. Confirmar no borra el mensaje: sigue visible mientras dure la causa. Si el fallo desaparece y vuelve, avisa de nuevo.
 
 | Mensaje | Qué lo causa | Cuándo desaparece |
 |---|---|---|
@@ -31,7 +31,7 @@ Se muestran en la última línea, en una franja negra. Si el texto no cabe en la
 
 ## Avisos (no graves)
 
-Mismo sitio en pantalla y 2 pitidos al aparecer (salvo donde se indica), pero sin parpadeo.
+Salen en la última línea en texto normal, sin franja negra, para que no se confundan con un fallo. 2 pitidos al aparecer (salvo donde se indica), sin parpadeo.
 
 | Mensaje | Qué lo causa | Cuándo desaparece |
 |---|---|---|
@@ -79,6 +79,8 @@ Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página
 | 20 s | Desescarche forzado |
 
 Consignas: nevera de 4 a 9 °C (8 °C por defecto) y congelador de −16 a −22 °C de 2 en 2 (−18 °C por defecto). En el ajuste, cada pulsación corta sube la nevera un grado o baja el congelador dos, y al pasar del último valor vuelve al primero.
+
+En cada pantalla de ajuste, una fila de recuadros muestra los valores posibles, con el elegido relleno (6 para la nevera, 4 para el congelador, 2 para la resistencia).
 
 ## Páginas con pulsaciones cortas
 
