@@ -4,7 +4,7 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
 
 ## nevera_control (Uno + LCD Keypad Shield)
 
-### v0.6 — 16/12, cargada en la nevera (código en la carpeta de trabajo, no en el repositorio)
+### v0.6 — 16/12, cargada en la nevera
 - Resistencia nueva de 150 W: desescarche hasta +15 °C o 45 minutos (25 sin sonda de evaporador). Desescarche automático activado con `H 1` el 16/12.
 - Compuerta con dos posiciones medidas a la vista con el panel quitado: cerrada en el pulso del reed y abierta 4,3 s de motor después. Deja de aprender qué parada enfría.
 - Modo manual de la compuerta para medirla: `M 1` / `M 0`, `J n` mueve el motor n ms y `J 0` hasta el pulso.

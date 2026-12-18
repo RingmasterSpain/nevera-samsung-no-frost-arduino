@@ -1,4 +1,4 @@
-// CONTROL PRELIMINAR v0.5 - nevera Samsung (hibrido placa DA41-00022A + Arduino Uno + LCD Keypad Shield)
+// CONTROL PRELIMINAR v0.6 - nevera Samsung (hibrido placa DA41-00022A + Arduino Uno + LCD Keypad Shield)
 // Escrito el 13/12/2026 para dejar la nevera funcionando sola unas horas. Sensores SIN calibrar.
 //
 // Que hace:
@@ -7,7 +7,7 @@
 //  - Compuerta: el motor gira siempre igual y el reed da un pulso por vuelta (~12 s). Se usan 4 paradas:
 //    0 y 2 = en el pulso, 1 y 3 = media vuelta despues. El programa NO sabe cual abre: lo deduce mirando si la
 //    nevera se enfria con el compresor en marcha (ventanas de 8 min) y recuerda que paradas enfrian (+) y cuales no (-).
-//  - Desescarche: cada 8 h de compresor; resistencia hasta +10 C en el evaporador o 25 min como maximo; 5 min de goteo.
+//  - Desescarche: cada 8 h de compresor; resistencia hasta +15 C en el evaporador o 45 min como maximo (150 W); 5 min de goteo.
 //  - Registro: cada 10 min guarda un dato en la EEPROM (unas 21 h) y lo envia por el puerto serie (9600).
 //    Enviar la letra L por el puerto serie vuelca el registro completo.
 //  - Ordenes por el puerto serie (v0.3): D fuerza un desescarche, X lo corta, R n / F n cambian la consigna de
@@ -17,7 +17,12 @@
 //    contando: son los minutos de compresor sin desescarchar. Orden H 1 = hay resistencia, H 0 = no hay (se guarda).
 //    La orden D sigue activando el rele, para probar la resistencia nueva. Avisa (AVISO) cada 24 h de compresor sin
 //    desescarche y cuando una parada de la compuerta que enfriaba deja de enfriar con el congelador frio (hielo).
-//  - La luz queda apagada (interruptor de puerta sin conectar).
+//  - v0.6: resistencia nueva de 150 W (16/12/2026): desescarche hasta 45 min (25 sin sonda de evaporador).
+//    Compuerta con solo dos paradas medidas a la vista: cerrada en el pulso del reed y abierta 4,3 s despues.
+//    Modo manual de la compuerta para ajustarla viendola: M 1 entra (la compuerta deja de moverse sola), J n mueve el
+//    motor n ms, J 0 lo mueve hasta el pulso del reed; cada parada dice los ms de motor desde el ultimo pulso. M 0 sale.
+//  - v0.6: orden T n: prueba la resistencia n minutos (1-10) aunque el evaporador este caliente; corta a +35 C.
+//  - v0.6: interruptor de puerta en A5: avisa por el puerto serie y enciende la luz interior (5 min como mucho).
 //
 // Pantalla, linea 1: F congelador, E evaporador, R nevera (--- = sensor averiado)
 // Pantalla, linea 2: C1/C0 compresor, DF desescarche, GT goteo | Pn parada | +/-/? enfria, no enfria, sin saber
@@ -31,7 +36,9 @@
 LiquidCrystal lcd(8, 9, 4, 5, 6, 7);
 
 const byte PIN_COMP = 2, PIN_DESC = 3, PIN_DAMP = 11, PIN_LUZ = 12, PIN_ZUMB = 13;
-const byte PIN_REED = A4;
+const byte PIN_REED = A4, PIN_PUERTA = A5;
+const bool PUERTA_ABIERTA = LOW;               // el interruptor cierra a masa al abrir la puerta (a comprobar)
+const unsigned long PUERTA_LUZ = 300000UL;     // la luz interior se apaga a los 5 min aunque siga abierta
 const byte PIN_NTC[3] = {A1, A2, A3};          // congelador, evaporador, nevera
 
 const float R_PULLUP = 5000.0;
@@ -48,8 +55,8 @@ const unsigned long EMERG_ON = 1200000UL, EMERG_OFF = 1200000UL; // sin sensor d
 
 // ---- Desescarche ----
 const unsigned int DESC_CADA_MIN = 480;        // minutos de compresor entre desescarches
-const float DESC_FIN_TEMP = 10.0;
-const unsigned long DESC_PAUSA = 5000UL, DESC_MAX = 1500000UL, DESC_MAX_SIN_SENSOR = 720000UL, GOTEO = 300000UL;
+const float DESC_FIN_TEMP = 15.0;              // 15 C: la resistencia pasa junto al tubo de la sonda (16/12/2026)
+const unsigned long DESC_PAUSA = 5000UL, DESC_MAX = 2700000UL, DESC_MAX_SIN_SENSOR = 1500000UL, GOTEO = 300000UL;
 
 // ---- Compuerta ----
 const unsigned long ASIENTO = 120000UL, VENTANA = 480000UL;     // 2 min de espera + 8 min de medida
@@ -81,9 +88,12 @@ unsigned long tFase = 0, tResOn = 0;
 float fIniDesc = 0, eIniDesc = 0;
 bool subeVisto = false;
 
-enum { D_QUIETO, D_BUSCA_PULSO, D_TIEMPO };
+enum { D_QUIETO, D_BUSCA_PULSO, D_TIEMPO, D_JOG };
+bool manual = false, jogPulso = false;
+unsigned long tJog = 0, tJogIni = 0, durJog = 0, msBase = 0, msPulso = 0;     // msPulso: ms de motor desde el ultimo pulso
 byte dEst = D_QUIETO, pos = 0, pasos = 0, contra = 0;
-byte clase[4] = {0, 0, 0, 0};                  // 0 sin saber, 1 enfria, 2 no enfria
+byte clase[4] = {2, 1, 0, 0};                  // parada 0 = cerrada (no enfria), 1 = abierta (enfria)
+const unsigned long ABRE_MS = 4300UL;          // abierta del todo: 4,3 s de motor tras el pulso (comprobado a la vista el 16/12/2026)
 bool posConocida = false, vistoAlto = false, falloDamp = false, quiereAbierta = true, flipPend = false;
 unsigned long tDamp = 0, tDampFin = 0, durTiempo = 0, periodo = 12000UL;
 unsigned int movimientos = 0;
@@ -181,6 +191,8 @@ void guardaCabecera() {
   EEPROM.put(EE_NDESC, nDesc);
 }
 
+bool prueba = false;                           // orden T n: prueba de la resistencia n minutos aunque el evaporador este caliente
+unsigned long durPrueba = 0;
 void descTarea() {
   switch (fase) {
     case NORMAL:
@@ -202,7 +214,9 @@ void descTarea() {
       unsigned long mx = fallo[1] ? DESC_MAX_SIN_SENSOR : DESC_MAX;
       // Salvaguardas: termina si CUALQUIERA de las dos sondas del congelador llega a +10 (por si estan cambiadas),
       // y corta si a los 8 min ninguna ha subido 2 grados (resistencia o sonda averiada) o si fallan las dos.
-      bool finTemp = (!fallo[1] && temp[1] >= DESC_FIN_TEMP) || (!fallo[0] && temp[0] >= DESC_FIN_TEMP);
+      float lim = prueba ? 35.0 : DESC_FIN_TEMP;   // en la prueba solo corta por seguridad a +35 C
+      if (prueba) mx = durPrueba;
+      bool finTemp = (!fallo[1] && temp[1] >= lim) || (!fallo[0] && temp[0] >= lim);
       if (!fallo[1] && temp[1] < eIniDesc) eIniDesc = temp[1];     // la subida se mide desde el minimo
       if (!fallo[0] && temp[0] < fIniDesc) fIniDesc = temp[0];
       if ((!fallo[1] && temp[1] >= eIniDesc + 2.0) || (!fallo[0] && temp[0] >= fIniDesc + 2.0)) subeVisto = true;
@@ -210,6 +224,12 @@ void descTarea() {
       bool sinSondas = fallo[0] && fallo[1] && dur >= 60000UL;
       if (finTemp || dur >= mx || noSube || sinSondas) {
         digitalWrite(PIN_DESC, LOW);
+        if (prueba) {                            // la prueba no cuenta como desescarche ni pasa por el goteo
+          prueba = false; fase = NORMAL;
+          Serial.print(F("EVT,")); Serial.print(millis() / 1000); Serial.print(F(",prueba resistencia: fin, evaporador "));
+          Serial.print(temp[1]); Serial.print(F(" (al empezar ")); Serial.print(eIniDesc); Serial.println(F(")"));
+          break;
+        }
         fase = D_GOTEO; tFase = millis();
         if (hayResist) compMin = 0;              // sin resistencia el contador sigue: mide el tiempo sin desescarchar
         if (noSube) evt(F("FALLO desescarche: ninguna sonda sube en 8 min, resistencia cortada"));
@@ -225,6 +245,25 @@ void descTarea() {
   }
 }
 
+// ---------- Puerta ----------
+bool puertaAb = false, puertaUlt = false;
+byte puertaCnt = 0;
+unsigned long tPuerta = 0, tPuertaLee = 0;
+void puertaTarea() {                           // antirrebote de unos 150 ms
+  if (millis() - tPuertaLee < 50) return;
+  tPuertaLee = millis();
+  bool ab = digitalRead(PIN_PUERTA) == PUERTA_ABIERTA;
+  if (ab == puertaUlt) { if (puertaCnt < 3) puertaCnt++; } else { puertaCnt = 0; puertaUlt = ab; }
+  if (puertaCnt >= 3 && ab != puertaAb) {
+    unsigned long d = millis() - tPuerta;
+    puertaAb = ab; tPuerta = millis();
+    Serial.print(F("EVT,")); Serial.print(millis() / 1000);
+    Serial.print(ab ? F(",puerta abierta") : F(",puerta cerrada tras ")); if (!ab) { Serial.print(d / 1000); Serial.print(F(" s")); }
+    Serial.println();
+  }
+  digitalWrite(PIN_LUZ, (puertaAb && millis() - tPuerta < PUERTA_LUZ) ? HIGH : LOW);
+}
+
 // ---------- Compuerta ----------
 void evalReset() { evalFase = 0; tEval = millis(); }
 
@@ -233,8 +272,8 @@ void dampInicia() {
   digitalWrite(PIN_DAMP, HIGH);
   tDamp = millis(); vistoAlto = false;
   movimientos++; if (movInt < 15) movInt++;
-  if (!posConocida || (pos & 1)) dEst = D_BUSCA_PULSO;      // siempre se intenta con el reed
-  else { dEst = D_TIEMPO; durTiempo = periodo / 2; }
+  if (!posConocida || pos == 1) dEst = D_BUSCA_PULSO;       // cerrar = girar hasta el pulso del reed
+  else { dEst = D_TIEMPO; durTiempo = ABRE_MS; }             // abrir = 4,3 s desde el pulso
   evalReset();
 }
 
@@ -244,15 +283,13 @@ void dampFin(bool porPulso) {
   if (porPulso) falloDamp = false;
   if (dEst == D_BUSCA_PULSO && !porPulso) {    // no llego el pulso: posicion desconocida, se reintenta mas tarde
     posConocida = false; pasos = 0;
-  } else if (!posConocida) {
-    pos = 0; posConocida = true;
-  } else {
-    if (porPulso && (pos & 1)) {               // media vuelta por tiempo + resto hasta el pulso = vuelta entera
-      unsigned long p = periodo / 2 + dur;
+  } else if (porPulso) {                       // en el pulso: cerrada
+    if (posConocida && pos == 1) {             // apertura + resto hasta el pulso = vuelta entera
+      unsigned long p = ABRE_MS + dur;
       if (p >= 9000UL && p <= 16000UL) periodo = (periodo * 3 + p) / 4;
     }
-    pos = (pos + 1) & 3;
-  }
+    pos = 0; posConocida = true;
+  } else pos = 1;                              // por tiempo desde el pulso: abierta
   dEst = D_QUIETO; tDampFin = millis(); contra = 0;
   if (pasos) pasos--;
   evalReset();
@@ -262,14 +299,31 @@ void dampFin(bool porPulso) {
   Serial.print(F(" ms, periodo ")); Serial.println(periodo);
 }
 
+void jogFin() {
+  digitalWrite(PIN_DAMP, LOW); dEst = D_QUIETO; tDampFin = millis();
+  msPulso = msBase + (millis() - tJog);
+  Serial.print(F("JOG,parado a ")); Serial.print(msPulso); Serial.print(F(" ms del pulso, reed "));
+  Serial.print(reedEstable ? F("abierto") : F("cerrado")); Serial.print(F(", vuelta ~")); Serial.println(periodo);
+}
+
 void dampTarea() {
+  if (dEst == D_JOG) {
+    if (reedEstable) vistoAlto = true;
+    if (vistoAlto && !reedEstable) {           // pulso del reed: se cuenta desde aqui
+      Serial.print(F("JOG,pulso tras ")); Serial.print(msBase + (millis() - tJog)); Serial.println(F(" ms"));
+      vistoAlto = false; msBase = 0; tJog = millis();
+      if (jogPulso) { jogFin(); return; }
+    }
+    if (jogPulso ? (millis() - tJog > DAMP_TIMEOUT) : (millis() - tJogIni >= durJog)) jogFin();
+    return;
+  }
   if (dEst == D_BUSCA_PULSO) {
     if (reedEstable) vistoAlto = true;
     if (vistoAlto && !reedEstable) dampFin(true);
     else if (millis() - tDamp > DAMP_TIMEOUT) { falloDamp = true; evt(F("FALLO compuerta: sin pulso del reed")); dampFin(false); }
   } else if (dEst == D_TIEMPO) {
     if (millis() - tDamp >= durTiempo) dampFin(false);
-  } else if ((pasos || !posConocida) && millis() - tDampFin > (falloDamp ? 300000UL : 2000UL)) {   // tras un fallo, reintento a los 5 min
+  } else if (!manual && (pasos || !posConocida) && millis() - tDampFin > (falloDamp ? 300000UL : 2000UL)) {   // tras un fallo, reintento a los 5 min
     dampInicia();
   }
 }
@@ -277,10 +331,8 @@ void dampTarea() {
 // Decide cuantas paradas avanzar. sondear = probar la siguiente aunque no se sepa si es buena.
 void planifica(bool sondear) {
   if (!posConocida || dEst != D_QUIETO || pasos) return;
-  byte deseada = quiereAbierta ? 1 : 2;
-  if (clase[pos] == deseada) return;
-  for (byte k = 1; k < 4; k++) if (clase[(pos + k) & 3] == deseada) { pasos = k; return; }
-  if (sondear && clase[pos] != 0) pasos = 1;
+  byte deseada = (quiereAbierta && fase == NORMAL) ? 1 : 0;   // en el desescarche, cerrada
+  if (pos != deseada) pasos = 1;
 }
 
 void actualizaQuiere() {
@@ -304,10 +356,7 @@ void decide(byte c) {
     avisoHielo++;
     evt(F("AVISO posible hielo: una parada que enfriaba ya no enfria la nevera con el congelador frio"));
   }
-  if (clase[pos] != 0 && clase[pos] != c) { if (++contra < 2) return; }
-  contra = 0;
-  clase[pos] = c;
-  planifica(true);
+  // v0.6: las paradas ya no se aprenden (abierta y cerrada se midieron a la vista); la ventana solo informa.
 }
 
 void evalTarea() {
@@ -439,12 +488,29 @@ void serieTarea() {
     if (fase == NORMAL) { descForzado = true; evt(F("orden: desescarche forzado")); }
     else evt(F("orden D ignorada: ya hay un desescarche en curso"));
   }
+  else if (c == 'T' || c == 't') {
+    long v = Serial.parseInt();
+    if (fase != NORMAL || v < 1 || v > 10) { Serial.println(F("ERR,T: 1..10 minutos, sin desescarche en curso")); return; }
+    prueba = true; durPrueba = v * 60000UL; descForzado = true;
+    evt(F("orden: prueba de resistencia"));
+  }
   else if (c == 'X' || c == 'x') {
     if (fase == D_ESPERA || fase == D_CALOR) {
       digitalWrite(PIN_DESC, LOW); fase = D_GOTEO; tFase = millis();
       evt(F("orden: desescarche cortado, pasa a goteo"));
     }
-    descForzado = false;
+    descForzado = false; prueba = false;
+  }
+  else if (c == 'M' || c == 'm') {
+    manual = Serial.parseInt() == 1;
+    if (!manual) { if (dEst == D_JOG) jogFin(); posConocida = false; pasos = 0; }   // al salir se resincroniza con el reed
+    evt(manual ? F("orden: compuerta en modo manual") : F("orden: compuerta en automatico"));
+  }
+  else if (c == 'J' || c == 'j') {
+    long v = Serial.parseInt();
+    if (!manual || dEst != D_QUIETO || v < 0 || v > 20000) { Serial.println(F("ERR,J: primero M 1, compuerta parada, 0..20000 ms")); return; }
+    jogPulso = (v == 0); durJog = v; msBase = msPulso; tJog = tJogIni = millis(); vistoAlto = false;
+    dEst = D_JOG; digitalWrite(PIN_DAMP, HIGH);
   }
   else if (c == 'H' || c == 'h') {
     long v = Serial.parseInt();
@@ -468,7 +534,7 @@ void serieTarea() {
 void setup() {
   const byte salidas[5] = {PIN_COMP, PIN_DESC, PIN_DAMP, PIN_LUZ, PIN_ZUMB};
   for (byte i = 0; i < 5; i++) { digitalWrite(salidas[i], LOW); pinMode(salidas[i], OUTPUT); }
-  pinMode(PIN_REED, INPUT_PULLUP);
+  pinMode(PIN_REED, INPUT_PULLUP); pinMode(PIN_PUERTA, INPUT_PULLUP);
   Serial.begin(9600); Serial.setTimeout(300);
   lcd.begin(16, 2);
   lcd.print(F("Nevera v0.5"));
@@ -506,6 +572,7 @@ void loop() {
 
   leerReed();
   dampTarea();
+  puertaTarea();
 
   // seguridad resistencia: nunca con el compresor, nunca fuera de su fase, nunca mas del maximo aunque falle la logica
   if (digitalRead(PIN_DESC) && (compOn || fase != D_CALOR || millis() - tResOn > DESC_MAX + 5000UL)) digitalWrite(PIN_DESC, LOW);

@@ -251,7 +251,7 @@ Esquema gráfico de este cableado: `Esquema_cableado_Arduino.svg` (se abre con e
 - Repositorio creado en esta carpeta (rama `main`, sin remoto; **no publicado**). Un commit por versión, reconstruidas desde el historial de la sesión: nevera_test, nevera_control v0.1 a v0.4, nevera_nano v1.0 a v1.2. Cambios en `CHANGELOG.md`.
 - **Cambio de estructura:** los `.ino` ya no están sueltos en la raíz; van en `nevera_control/`, `nevera_nano/` y `nevera_test/` (formato de sketch de Arduino). La copia de trabajo sigue en `Dropbox\Arduino\<nombre>\`.
 - Ignorados: `registro_nevera.csv`, `orden.txt`, `Inventario_componentes.docx`.
-- Autor de los commits provisional ; antes de publicar en GitHub hay que poner la identidad definitiva, revisar rutas personales en este resumen y elegir licencia.
+- Publicado en GitHub el 19/12/2026 con licencia GPL-3.0, sin datos personales en el historial.
 
 ## 20. Resistencia de desescarche averiada y sustituida (13 a 16/12/2026)
 

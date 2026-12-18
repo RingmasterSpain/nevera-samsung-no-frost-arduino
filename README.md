@@ -1,4 +1,4 @@
-# Nevera Samsung no-frost con Arduino
+# Hacer más inteligente una nevera con Arduino (Samsung no-frost SR-L3916B)
 
 Reparación de una nevera combi Samsung no-frost **SR-L3916B** (BOM SL39WJ2/XES, compresor
 DK4A1Q-L1U, placa **DA41-00022A**) sustituyendo el
@@ -12,7 +12,7 @@ driver IC04 y la fuente de 12 V; el Arduino lee las sondas y manda los relés.
 
 | Carpeta o archivo | Qué es |
 |---|---|
-| `nevera_control/` | Control preliminar para **Arduino Uno + LCD Keypad Shield**. Es el que está funcionando en la nevera (v0.6; el repositorio guarda hasta la v0.5, la v0.6 está en la carpeta de trabajo de Dropbox). |
+| `nevera_control/` | Control preliminar para **Arduino Uno + LCD Keypad Shield** (v0.6). Se usó durante las pruebas, hasta instalar el Nano. |
 | `nevera_nano/` | Versión definitiva para **Arduino Nano + pantalla Nokia 5110 + un botón** (v1.5). Probada en el banco; pendiente de instalar en la nevera. |
 | `MENSAJES_Y_AVISOS.md` | Mensajes, alarmas, sonidos, botón y órdenes del puerto serie del Nano. |
 | `nevera_test/` | Programa de prueba de cableado (relés, sondas, reed, puerta). |
@@ -38,10 +38,14 @@ Los dos Nano llevan Optiboot grabado con la configuración del Uno (17/12/2026),
 
 ## Estado (17/12/2026)
 
-- La nevera funciona con el **Uno (v0.6)**: compuerta con posiciones medidas a la vista, interruptor de puerta con luz
+- Durante las pruebas la nevera funcionó con el **Uno (v0.6)**: compuerta con posiciones medidas a la vista, interruptor de puerta con luz
   interior y desescarche automático con la **resistencia nueva de 150 W** (silicona, bajo el evaporador), que se probó
   el 16/12: el evaporador subió de 15 a 20 °C en menos de 5 minutos.
-- El **Nano (v1.5)** está cargado y probado en el banco, con Optiboot. Falta instalarlo en la nevera y ajustar con datos
+- Queda ajustar con datos
   reales los tiempos del desescarche, el criterio de resistencia averiada y la posición media de la compuerta.
 - Las sondas usan la tabla 502AT del manual de servicio.
-- Sin licencia asignada todavía; el repositorio es local y no está publicado.
+- El **Nano (v1.5)** se instaló en la nevera el 17/12/2026 y es el que la controla desde entonces.
+
+## Licencia
+
+GPL-3.0 (ver `LICENSE`). La librería de la pantalla (`nevera_nano/PCD8544_SPI*`) es de Arthur Liberman y conserva su licencia BSD (`PCD8544_SPI_license.txt`); la copia incluida tiene cambiados los pines D/C y CE.
