@@ -31,7 +31,7 @@ Se muestran en la última línea, en una franja negra. Si el texto no cabe en la
 
 ## Avisos (no graves)
 
-Salen en la última línea en texto normal, sin franja negra, para que no se confundan con un fallo. 2 pitidos al aparecer (salvo donde se indica), sin parpadeo.
+Salen en la última línea en texto normal, sin franja negra, para que no se confundan con un fallo. No pitan ni parpadean (desde el 21/12; antes daban 2 pitidos al aparecer): solo pitan los fallos graves, la puerta abierta y las alarmas.
 
 | Mensaje | Qué lo causa | Cuándo desaparece |
 |---|---|---|
@@ -39,8 +39,8 @@ Salen en la última línea en texto normal, sin franja negra, para que no se con
 | **Desescarche largo** | El desescarche acaba por tiempo máximo sin llegar a +15 °C aunque la resistencia sí calienta: mucho hielo o resistencia floja | Tras un desescarche que termine por temperatura |
 | **Posible hielo en evaporador** | Con la compuerta abierta del todo, el compresor en marcha y el congelador frío, la nevera no baja en 8 minutos de medida: el aire no pasa | Cuando vuelve a enfriar, o tras un desescarche completo |
 | **Rendimiento bajo** | Al cerrar un mes, el compresor ha trabajado un 25 % más que el mes anterior (y al menos 8 puntos más), o más del 85 % del tiempo | En la siguiente comparación mensual |
-| **Compresor 8 h sin parar** | 8 horas de compresor sin parar. Sin pitido | Al parar el compresor |
-| **Hubo temperatura alta** | Hubo alarma de temperatura alta en el congelador y ya pasó. El texto incluye la máxima alcanzada ("…, max -6C"). Sin pitido | Pulsación larga (borra también la máxima) |
+| **Compresor 8 h sin parar** | 8 horas de compresor sin parar | Al parar el compresor |
+| **Hubo temperatura alta** | Hubo alarma de temperatura alta en el congelador y ya pasó. El texto incluye la máxima alcanzada ("…, max -6C") | Pulsación larga (borra también la máxima) |
 | **Puerta abierta** | Puerta abierta más de 2 minutos. 1 pitido a los 2 minutos, 2 a los 3, 3 a los 4, 4 a los 5 y 5 pitidos cada minuto desde el sexto | Al cerrar |
 
 Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página FALLOS enseña cada fallo completo y fijo, partido en líneas, uno por pantalla ("FALLO 1 de 3"), alternando cada 3 segundos. La página de historial hace lo mismo con los tres últimos fallos y el tiempo transcurrido ("hace 5 h", "hace 3 d"); el historial sobrevive a los apagones.
@@ -66,7 +66,7 @@ Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página
 | Sonido | Motivo |
 |---|---|
 | 1 pitido | Arranque normal; alarma anulada; fallos confirmados; entrada en el ajuste y paso al parámetro siguiente |
-| 2 pitidos | Ajuste guardado (además de fallo nuevo) |
+| 2 pitidos | Ajuste guardado (además de fallo grave nuevo, y al abrir la puerta con uno sin confirmar) |
 | 3 pitidos | Desescarche forzado (botón 20 s) |
 
 ## Botón
@@ -88,7 +88,7 @@ Temperaturas → mínimas y máximas de 24 h → fallos → historial → datos 
 
 ## Puerto serie
 
-Cada cambio queda anotado con el tiempo desde el arranque: `FALLO: <mensaje>` al aparecer y `fin: <mensaje>` al desaparecer. La orden `Z n` prueba los sonidos (1 corte de luz, 2 temperatura alta; cualquier otro número, los 2 pitidos de fallo nuevo). `H 1` indica que hay resistencia de desescarche y `H 0` pone el modo sin resistencia. Para pruebas en el banco: `B 1` deja fija la luz de la pantalla (`B 0` la devuelve a lo normal), `P` equivale a una pulsación corta, `G` a una larga y `E n` simula los fallos cuyos bits forman el número n (`E 0` los quita). La orden `?` devuelve una línea `CFG` con, por este orden: consigna de nevera, consigna de congelador, correcciones de las tres sondas, minutos entre desescarches, días, uso del mes anterior, uso de los últimos 30 días, % de compuerta abierta, encendidos, horas totales, minutos de compresor y fallos activos (número cuyos bits siguen el orden de las tablas de arriba).
+Cada cambio queda anotado con el tiempo desde el arranque: `FALLO: <mensaje>` al aparecer y `fin: <mensaje>` al desaparecer. La orden `Z n` prueba los sonidos (1 corte de luz, 2 temperatura alta; cualquier otro número, los 2 pitidos de fallo grave nuevo). `H 1` indica que hay resistencia de desescarche y `H 0` pone el modo sin resistencia. Para pruebas en el banco: `B 1` deja fija la luz de la pantalla (`B 0` la devuelve a lo normal), `P` equivale a una pulsación corta, `G` a una larga y `E n` simula los fallos cuyos bits forman el número n (`E 0` los quita). La orden `?` devuelve una línea `CFG` con, por este orden: consigna de nevera, consigna de congelador, correcciones de las tres sondas, minutos entre desescarches, días, uso del mes anterior, uso de los últimos 30 días, % de compuerta abierta, encendidos, horas totales, minutos de compresor y fallos activos (número cuyos bits siguen el orden de las tablas de arriba).
 
 Los textos van sin acentos ni símbolo de grado porque la fuente de la pantalla no los tiene.
 

@@ -52,7 +52,7 @@
 //              y desescarches. Despues pasa a las temperaturas.
 //   Fallos     cada fallo tiene su mensaje (lista en ERR_TXT y en MENSAJES_Y_AVISOS.md); la ultima linea los muestra en
 //              una franja negra, con el texto desplazandose si no cabe; la pagina FALLOS los lista. Dos pitidos al
-//              aparecer uno nuevo (los avisos no graves salen en texto normal, sin franja). Con un fallo GRAVE la luz
+//              aparecer un fallo GRAVE (los avisos no graves salen en texto normal, sin franja y sin pitido). Con uno la luz
 //              parpadea 6 s cada minuto (3 s con la puerta abierta) y suenan 2 pitidos al abrir la puerta, hasta
 //              confirmarlo con 1,5 s de boton. Los 3 ultimos fallos quedan en la EEPROM (pagina de historial).
 //   Registro   un dato cada 30 min en la EEPROM (50 h, en anillo) y por el puerto serie (9600). Estado cada 10 s.
@@ -771,7 +771,7 @@ void erroresTarea() {                          // cada 2 s: reune los fallos act
       EEPROM.update(EE_HIST, i); EEPROM.put(EE_HIST + 1, (unsigned int)hTot);
     }
   }
-  if (nuevos & ~BIT(ER_MARCHA)) bip(2);
+  if (nuevos & GRAVES) bip(2);                // solo pitan los fallos graves; los avisos, en pantalla e historial
   errores = e; ackMask &= e;
 }
 
