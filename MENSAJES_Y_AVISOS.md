@@ -26,7 +26,7 @@ Se muestran en la última línea, en una franja negra. Si el texto no cabe en la
 | **Congelador >-10C** | Congelador por encima de −10 °C durante media hora. No cuenta durante el desescarche, los 45 minutos siguientes ni las 6 horas tras un encendido. Además pita 3 veces cada hora hasta confirmarlo | Al bajar de −12 °C |
 | **Nevera caliente** | Nevera 4 °C por encima de su consigna durante dos horas (con la consigna de 8 °C, por encima de 12 °C; tampoco en las 6 horas tras un encendido). Pita 3 veces cada hora hasta confirmarlo | Al bajar 2 °C de ese límite |
 | **Error resistencia desescarche** | El desescarche acaba por tiempo máximo (45 minutos) y el evaporador ha subido menos de la mitad de lo habitual (o, si aún no hay referencia, de lo que le faltaba hasta +15 °C). A la segunda vez seguida entra en **modo sin resistencia**: no hace más desescarches automáticos y el fallo se queda fijo | Tras un desescarche (también forzado) que caliente; o a mano en el ajuste "Resistencia" o con la orden `H 1` |
-| **Compresor no enfria** | 30 minutos de compresor en marcha y el evaporador ni ha bajado 3 °C ni está por debajo de −10 °C | Cuando el evaporador baja |
+| **Compresor no enfria** | 30 minutos de compresor en marcha y el evaporador ni ha bajado 3 °C ni está por debajo de −10 °C. También cuando el compresor se para por segunda vez en 24 horas con su salida activa (ver el aviso "Compresor se paro 1 vez"); en ese caso pita además 3 veces cada hora hasta confirmarlo | Cuando el evaporador baja; en el caso del paro repetido, a las 24 horas sin repetirse |
 | **Rele compresor pegado** | Compresor ordenado a paro desde hace 20 minutos y el congelador 8 °C por debajo de la consigna: sigue enfriando | Al arrancar el compresor o subir la temperatura |
 
 ## Avisos (no graves)
@@ -35,6 +35,7 @@ Salen en la última línea en texto normal, sin franja negra, para que no se con
 
 | Mensaje | Qué lo causa | Cuándo desaparece |
 |---|---|---|
+| **Compresor se paro 1 vez** | Con el compresor en marcha (salida activa), en 10 minutos han subido a la vez el evaporador (1 °C o más) y el congelador (0,5 °C o más): el compresor no está girando, normalmente porque ha saltado su protector térmico tras un microcorte del relé. El programa corta, espera los 10 minutos de reposo y lo rearranca. Se mira cada 5 minutos de marcha seguida, desde el minuto 15, con la puerta cerrada. Si se repite antes de 24 horas pasa a fallo grave "Compresor no enfria" | A las 24 horas sin repetirse |
 | **Nevera <0C** | Nevera bajo cero durante media hora. El programa ya impide arrancar el compresor en ese caso | Al subir de 1 °C |
 | **Desescarche largo** | El desescarche acaba por tiempo máximo sin llegar a +15 °C aunque la resistencia sí calienta: mucho hielo o resistencia floja | Tras un desescarche que termine por temperatura |
 | **Posible hielo en evaporador** | Con la compuerta abierta del todo, el compresor en marcha y el congelador frío, la nevera no baja en 8 minutos de medida: el aire no pasa | Cuando vuelve a enfriar, o tras un desescarche completo |

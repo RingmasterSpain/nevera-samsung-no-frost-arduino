@@ -55,6 +55,10 @@
 //              aparecer un fallo GRAVE (los avisos no graves salen en texto normal, sin franja y sin pitido). Con uno la luz
 //              parpadea 6 s cada minuto (3 s con la puerta abierta) y suenan 2 pitidos al abrir la puerta, hasta
 //              confirmarlo con 1,5 s de boton. Los 3 ultimos fallos quedan en la EEPROM (pagina de historial).
+//   Compresor  parado con su salida activa (su protector termico salta si el rele suelta un instante): si en 10 min de
+//              marcha suben a la vez evaporador (1 C) y congelador (0,5 C), corta, reposa 10 min y rearranca. La primera
+//              vez solo informa ("Compresor se paro 1 vez"); otra en 24 h es fallo grave ("Compresor no enfria", pitido
+//              cada hora y al abrir la puerta). Caduca a las 24 h sin repetirse.
 //   Registro   un dato cada 30 min en la EEPROM (50 h, en anillo) y por el puerto serie (9600). Estado cada 10 s.
 //              La marca de "EEPROM con datos" va duplicada (0 y 880): un reinicio con mala alimentacion no los borra.
 //              Los contadores (horas, compresor, minutos hasta el desescarche, dias sin abrir) se guardan cada 3 h.
@@ -236,12 +240,20 @@ bool descLargo = false, noEnfria = false, hielo = false, nevCal = false, nevFria
      marchaLarga = false, huboAlta = false, bootAuto = true;
 float eArr = 0;                                // evaporador al arrancar el compresor
 bool eArrOk = false;                           // eArr leido con la sonda bien (si no, no se juzga "no enfria" en ese ciclo)
+// Compresor parado con su salida activa (salta el protector termico tras un microcorte del rele): con el ventilador
+// en marcha suben a la vez el evaporador y el congelador. Se mira cada 5 min de marcha, sobre los 10 min anteriores.
+const int PARO_E = 10, PARO_F = 5;             // decimas de subida en 10 min (medido 13/12: 1,6 y 1,8 C parado; con el compresor bien, el congelador no sube)
+const byte PARO_H = 24;                        // el segundo paro en 24 h ya es fallo grave; sin repetirse, el aviso caduca
+byte paros = 0, pMin = 0, pN = 0;              // 0 nada, 1 aviso (una vez), 2 fallo grave; minutos y muestras de la marcha vigilada
+unsigned int hParo = 0;                        // hora (hTot) del ultimo paro
+int pE[2], pF[2];                              // evaporador y congelador hace 10 y 5 min, en decimas
 
 // Fallos. Los nueve primeros son GRAVES: la luz de la pantalla parpadea 6 s cada minuto hasta confirmarlos con el boton.
 #define BIT(x) (1U << (x))
 enum { ER_SF, ER_SR, ER_SE, ER_DAMP, ER_ALTA, ER_NEV, ER_RES, ER_NOENF, ER_RELE,
        ER_NFRIA, ER_DLARGO, ER_HIELO, ER_REND, ER_MARCHA, ER_HUBO, ER_PUERTA, ER_N };
 const unsigned int GRAVES = 0x01FF;
+__attribute__((noinline)) unsigned int graves() { return (paros == 1 && !noEnfria) ? GRAVES & ~BIT(ER_NOENF) : GRAVES; }   // el primer paro solo informa
 // Textos completos (sin acentos: la fuente no los tiene). En la pantalla principal pasan letra a letra por la franja negra.
 const char E3[] PROGMEM = "Error compuerta";              // el motor gira 30 s y no llega el pulso del reed
 const char E4[] PROGMEM = "Congelador >-10C";             // media hora por encima de -10
@@ -261,6 +273,7 @@ const byte ERR_LEN = 40;                                  // tamano del bufer pa
 
 void errNombre(char* b, byte i, bool conMax = true) {     // texto del fallo i; las tres sondas comparten "Error sonda "
   if (i < 3) { strcpy_P(b, PSTR("Error sonda ")); strcat_P(b, i == 0 ? PSTR("congelador") : (i == 1 ? PSTR("nevera") : PSTR("evaporador"))); }
+  else if (i == ER_NOENF && paros == 1 && !noEnfria) strcpy_P(b, PSTR("Compresor se paro 1 vez"));
   else strcpy_P(b, (PGM_P)pgm_read_word(&ERR_TXT[i - 3]));
   if (conMax && (i == ER_ALTA || i == ER_HUBO) && maxAl != -128) snprintf_P(b + strlen(b), 12, PSTR(", max %dC"), maxAl);
 }
@@ -604,7 +617,7 @@ void guardaReg() {
   Reg g;
   g.seq = seq; seq = sigSeq(seq);
   g.f = medio(0); g.e = medio(1); g.r = medio(2);
-  bool hayFallo = errores & GRAVES;
+  bool hayFallo = errores & graves();
   g.flags = (compOn ? 1 : 0) | (fase != NORMAL ? 2 : 0) | (pos << 2) | (quiereAbierta ? 16 : 0) | (clase[pos] << 5) | (hayFallo ? 128 : 0);
   g.marcha = (marchaInt > 63 ? 63 : marchaInt) | (arrInt << 6);
   g.mov = movInt | (falloDamp ? 0x40 : 0) | (primerReg ? 0x80 : 0);
@@ -665,6 +678,7 @@ void horaTarea() {
   hIdx = (hIdx + 1) % 24; mmReset(hIdx);
   hTot++;
   if (horasDesc < 60000U) horasDesc++;
+  if (paros && (unsigned int)hTot - hParo >= PARO_H) paros = 0;   // un dia sin repetirse: el aviso de compresor parado caduca
   if (puertaVista && sinAbrir < 60000U) sinAbrir++;
   if (hTot % 3 == 0) {                         // contadores a la EEPROM cada 3 h, para alargar su vida
     EEPROM.put(EE_COMPMIN, compMin); EEPROM.put(EE_HTOT, hTot); EEPROM.put(EE_CTOT, cTot); EEPROM.put(EE_SINABRIR, sinAbrir); EEPROM.put(EE_HDESC, horasDesc);
@@ -702,8 +716,26 @@ void diaTarea() {
   compDia = 0; onMin = 0; abMin = 0;
 }
 
+void paroTarea() {                             // cada minuto
+  if (!compOn || fase != NORMAL || fallo[0] || fallo[1] || puertaAb) { pMin = 0; pN = 0; return; }
+  if (++pMin < 5) return;
+  pMin = 0;                                    // cada 5 min de marcha seguida: muestra, y desde la tercera, juicio
+  int e = temp[1] * 10, f = temp[0] * 10;
+  if (pN >= 2 && e - pE[0] >= PARO_E && f - pF[0] >= PARO_F && e > pE[1] && f > pF[1]) {
+    evt(F("compresor parado: corte y reposo"));
+    setComp(false);                            // tras el reposo minimo (MIN_OFF) el control lo vuelve a arrancar
+    if (paros == 1) { paros = 2; errores &= ~BIT(ER_NOENF); ackMask &= ~BIT(ER_NOENF); }   // entra como fallo nuevo: historial y pitidos
+    else if (!paros) paros = 1;
+    hParo = hTot; pN = 0;
+    return;
+  }
+  pE[0] = pE[1]; pF[0] = pF[1]; pE[1] = e; pF[1] = f;
+  if (pN < 2) pN++;
+}
+
 void minutoTarea() {
   minutos++;
+  paroTarea();
   if (fase == NORMAL && minDesc < 1000) minDesc++;
   if (compOn) {
     if (compMin < 60000U) compMin++; cTot++; if (marchaInt < 63) marchaInt++; compDia++;
@@ -722,8 +754,8 @@ void minutoTarea() {
     if (fase == NORMAL && minutos > ALTA_GRACIA && nevMin < 60000U) nevMin++;
     if (nevMin >= NEV_CAL_MIN) nevCal = true;
   } else if (fallo[2] || temp[2] < lim - 2.0) { nevMin = 0; nevCal = false; }
-  if (altaTemp || nevCal) {                    // temperatura alta en congelador o nevera: pitido cada hora hasta confirmarlo
-    if ((errores & ~ackMask & (BIT(ER_ALTA) | BIT(ER_NEV))) && altaBip % 60 == 0) { zRest = 0; bip(3); }
+  if (altaTemp || nevCal || paros == 2) {      // temperatura alta o compresor que se para: pitido cada hora hasta confirmarlo
+    if ((errores & ~ackMask & (BIT(ER_ALTA) | BIT(ER_NEV) | (paros == 2 ? BIT(ER_NOENF) : 0))) && altaBip % 60 == 0) { zRest = 0; bip(3); }
     altaBip++;
   } else altaBip = 0;
   if (!fallo[2] && temp[2] < 0.0) { if (nevFrioMin < 250) nevFrioMin++; if (nevFrioMin >= NEV_FRIA_MIN) nevFria = true; }
@@ -751,7 +783,7 @@ void erroresTarea() {                          // cada 2 s: reune los fallos act
   if (altaTemp) e |= BIT(ER_ALTA);
   if (nevCal) e |= BIT(ER_NEV);
   if (avisoDesc) e |= BIT(ER_RES);
-  if (noEnfria) e |= BIT(ER_NOENF);
+  if (noEnfria || paros) e |= BIT(ER_NOENF);
   if (relePeg) e |= BIT(ER_RELE);
   if (nevFria) e |= BIT(ER_NFRIA);
   if (descLargo) e |= BIT(ER_DLARGO);
@@ -772,7 +804,7 @@ void erroresTarea() {                          // cada 2 s: reune los fallos act
       EEPROM.update(EE_HIST, i); EEPROM.put(EE_HIST + 1, (unsigned int)hTot);
     }
   }
-  if (nuevos & GRAVES) bip(2);                // solo pitan los fallos graves; los avisos, en pantalla e historial
+  if (nuevos & graves()) bip(2);                // solo pitan los fallos graves; los avisos, en pantalla e historial
   errores = e; ackMask &= e;
 }
 
@@ -786,7 +818,7 @@ void puertaTarea() {                           // se llama cada 50 ms
     else if (millis() - tPuerta >= ADEL_ABIERTA) { adel = true; tAdel = millis(); }
     puertaAb = ab; tPuerta = millis(); proxPito = PUERTA_PITA; tLuzLcd = millis();
     evt(ab ? F("puerta abierta") : F("puerta cerrada"));
-    if (ab && (errores & GRAVES & ~ackMask)) bip(2);   // fallo grave sin confirmar: avisa a quien abre
+    if (ab && (errores & graves() & ~ackMask)) bip(2);   // fallo grave sin confirmar: avisa a quien abre
   }
   unsigned long d = millis() - tPuerta;
   digitalWrite(PIN_LUZ, (puertaAb && d < PUERTA_LUZ) ? HIGH : LOW);
@@ -798,7 +830,7 @@ void puertaTarea() {                           // se llama cada 50 ms
     }
   }
   bool luz = luzFija || millis() - tLuzLcd < LCD_LUZ_T;
-  if (errores & GRAVES & ~ackMask) {           // fallo grave sin confirmar: la luz parpadea 6 s cada minuto;
+  if (errores & graves() & ~ackMask) {         // fallo grave sin confirmar: la luz parpadea 6 s cada minuto;
     unsigned long m = millis();                // con la puerta abierta, 3 s al abrirla y 3 s cada minuto
     if ((m % 60000UL < (puertaAb ? 3000U : 6000U) || (puertaAb && d < 3000)) && (m / 300) % 2 == 0) luz = !luz;
   }
@@ -827,7 +859,7 @@ void pulsaLarga() {                            // 1,5 s: anula la alarma de cort
   tLuzLcd = millis(); tUI = millis();
   largaActuo = true;
   if (enAlarma()) { alNivel = 0; EEPROM.update(EE_ALNIV, 0); evt(F("corte anulado")); bip(1); }
-  else if (pagina <= P_ERR && (huboAlta || (errores & GRAVES & ~ackMask))) {   // confirma los fallos y borra la maxima
+  else if (pagina <= P_ERR && (huboAlta || (errores & graves() & ~ackMask))) {   // confirma los fallos y borra la maxima
     ackMask |= errores; huboAlta = false; maxAl = -128; evt(F("fallos confirmados")); bip(1);
   }
   else largaActuo = false;
@@ -950,7 +982,7 @@ void pintaMain() {
     byte len = strlen(e), fin = len > 14 ? len - 14 : 0;
     if (mqPos > fin) mqPos = fin;
     if (mqPos + 14 < ERR_LEN) e[mqPos + 14] = 0;
-    bool grave = GRAVES >> i & 1;
+    bool grave = graves() >> i & 1;
     if (grave) barra(39, 9);
     texto(grave, 40, e + mqPos, 1, !grave);
     if (mqPos == 0 && mqEsp < 5) mqEsp++;      // pausa al principio (1,5 s)
