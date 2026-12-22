@@ -20,6 +20,7 @@ driver IC04 y la fuente de 12 V; el Arduino lee las sondas y manda los relés.
 | `Esquema_cableado_Arduino.svg` | Conexiones entre la placa, el Arduino y el conector de sondas CN30. |
 | `Esquema_pines_Nano.svg` | Pines del Nano usados por el programa definitivo. |
 | `Esquema_bootloader_Mega_Nano.svg` | Conexiones para grabar el bootloader del Nano con un Mega 2560. |
+| `Esquema_protecciones_Nano.svg` | Protecciones contra picos junto al Nano: alimentación de 5 V, reed, interruptor de puerta y salida de la luz. |
 | `Propuesta_pantallas.html` | Diseño de las pantallas (Nokia 5110 frente a OLED). |
 | `fotos_placa/` | Fotos de la placa y de las modificaciones. |
 | `RESUMEN_PROYECTO_NEVERA.md` | Diario técnico completo: diagnóstico, medidas, decisiones y pruebas. |
