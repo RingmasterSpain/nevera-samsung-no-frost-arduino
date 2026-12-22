@@ -56,6 +56,7 @@
 //              parpadea 6 s cada minuto (3 s con la puerta abierta) y suenan 2 pitidos al abrir la puerta, hasta
 //              confirmarlo con 1,5 s de boton. Los 3 ultimos fallos quedan en la EEPROM (pagina de historial).
 //   Registro   un dato cada 30 min en la EEPROM (50 h, en anillo) y por el puerto serie (9600). Estado cada 10 s.
+//              La marca de "EEPROM con datos" va duplicada (0 y 880): un reinicio con mala alimentacion no los borra.
 //              Los contadores (horas, compresor, minutos hasta el desescarche, dias sin abrir) se guardan cada 3 h.
 //
 // BOTON
@@ -130,7 +131,7 @@ const unsigned int RELE_MIN = 20, MARCHA_MAX = 480;   // rele pegado: 20 min par
 // ---- EEPROM ----
 const unsigned int MAGIC = 0x4E35;
 const int EE_MAGIC = 0, EE_COMPMIN = 2, EE_NDESC = 4, EE_SETR = 6, EE_SETF = 7, EE_OFS = 8, EE_ALNIV = 11, EE_ALTEMP = 12,
-          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_HTOT = 22, EE_CTOT = 26, EE_NENC = 30, EE_USO = 32, EE_LOG = 64, EE_HIST = 864, EE_SUBIDA = 873, EE_SINRES = 874, EE_SINABRIR = 875, EE_PVISTA = 877, EE_HDESC = 878;   // historial: 3 fallos de 3 bytes (codigo y hora)
+          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_HTOT = 22, EE_CTOT = 26, EE_NENC = 30, EE_USO = 32, EE_LOG = 64, EE_HIST = 864, EE_SUBIDA = 873, EE_SINRES = 874, EE_SINABRIR = 875, EE_PVISTA = 877, EE_HDESC = 878, EE_MAGIC2 = 880;   // historial: 3 fallos de 3 bytes (codigo y hora)
 const byte LOG_N = 100, USO_N = 30, HIST_N = 3;
 struct Reg { unsigned int seq; int8_t f, e, r; byte flags, marcha, mov; };   // 8 bytes
 
@@ -1131,9 +1132,20 @@ void serieTarea() {
 }
 
 // ---------- Arranque ----------
+// La marca se guarda dos veces (direcciones 0 y 880). Un reinicio con la alimentacion inestable puede leer mal o
+// estropear la direccion 0 (21/12/2026: asi se borro todo en la nevera); los datos solo se dan por nuevos si faltan
+// las DOS marcas tras varias lecturas. Si falta una, se repone y los datos se conservan.
+bool marcaOk(int dir) { unsigned int m; EEPROM.get(dir, m); return m == MAGIC; }
+
 void cargaEeprom() {
-  unsigned int m; EEPROM.get(EE_MAGIC, m);
-  if (m != MAGIC) {
+  bool m1 = false, m2 = false;
+  for (byte i = 0; i < 5 && !(m1 && m2); i++) {
+    delay(i ? 60 : 300);                       // deja asentarse los 5 V antes de leer y entre lecturas
+    if (marcaOk(EE_MAGIC)) m1 = true;
+    if (marcaOk(EE_MAGIC2)) m2 = true;
+  }
+  if (m1 != m2) evt(F("EEPROM: marca repuesta, datos conservados"));
+  if (!m1 && !m2) {
     for (byte i = 0; i < LOG_N; i++) EEPROM.put(EE_LOG + (int)i * 8, (unsigned int)0xFFFF);
     for (byte i = 0; i < USO_N; i++) EEPROM.update(EE_USO + i, 0);
     EEPROM.put(EE_COMPMIN, (unsigned int)0); EEPROM.put(EE_NDESC, (unsigned int)0);
@@ -1145,8 +1157,9 @@ void cargaEeprom() {
     EEPROM.update(EE_BASE, 0); EEPROM.update(EE_AVISO, 0); EEPROM.update(EE_FRAC, 40); EEPROM.update(EE_USOHEAD, 0);
     for (byte i = 0; i < HIST_N * 3; i++) EEPROM.update(EE_HIST + i, 0xFF);
     EEPROM.update(EE_SUBIDA, 0); EEPROM.update(EE_SINRES, 0); EEPROM.put(EE_HDESC, (unsigned int)0); EEPROM.put(EE_SINABRIR, (unsigned int)0); EEPROM.update(EE_PVISTA, 0);
-    EEPROM.put(EE_MAGIC, MAGIC);
   }
+  if (!m1) EEPROM.put(EE_MAGIC, MAGIC);
+  if (!m2) EEPROM.put(EE_MAGIC2, MAGIC);
   EEPROM.get(EE_COMPMIN, compMin); EEPROM.get(EE_NDESC, nDesc);
   EEPROM.get(EE_DESCCADA, descCada); EEPROM.get(EE_DIAS, dias);
   setR = (int8_t)EEPROM.read(EE_SETR); setF = (int8_t)EEPROM.read(EE_SETF);

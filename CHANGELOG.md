@@ -59,8 +59,9 @@ Fechas de 2026. Cada versión corresponde a un commit del repositorio.
   - Temperaturas de la pantalla principal centradas bajo su rótulo, tengan los dígitos que tengan.
   - Ajuste: fila de recuadros con los valores posibles y el elegido relleno.
   - Con un fallo grave sin confirmar, 2 pitidos cada vez que se abre la puerta.
-- 21/12: los avisos no graves ("Nevera <0C", "Desescarche largo", "Posible hielo en evaporador", "Rendimiento bajo") ya no pitan al aparecer; los 2 pitidos quedan solo para los fallos graves. Compilado, sin cargar en el Nano.
   - Páginas de datos generales y del compresor: la última línea sube un punto; su fila inferior quedaba fuera de la pantalla (visto en un vídeo de la nevera del 17/12).
+- 21/12: los avisos no graves ("Nevera <0C", "Desescarche largo", "Posible hielo en evaporador", "Rendimiento bajo") ya no pitan al aparecer; los 2 pitidos quedan solo para los fallos graves. Compilado, sin cargar en el Nano.
+- 21/12: la marca que dice que la EEPROM tiene datos se guarda dos veces (direcciones 0 y 880) y al arrancar se lee hasta 5 veces, tras 0,3 s de espera. Los datos solo se inician de cero si faltan las dos; si falta una, se repone y se conservan. Motivo: el 21/12 un reinicio del Nano en la nevera (al parar el compresor) arrancó con todo borrado; la única vía de borrado del programa era leer mal esa marca en la dirección 0. Compilado (30 954 bytes), sin cargar ni probar en el Nano.
 - Bootloader Optiboot grabado en los dos Nano con la configuración del Uno: el programa se compila y carga como `arduino:avr:uno`. Memoria: 92 % de 32 256 bytes (era 97 % de 30 720).
 
 ### v1.4 — 14/12 (cargada en el Nano, en el banco; sin probar en la nevera)
