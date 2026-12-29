@@ -31,6 +31,8 @@
 //              dos sondas del congelador o 45 min; luego 5 min de goteo. Tras un apagado, el primero llega como mucho
 //              a las 4 h. Si en dos seguidos el evaporador sube menos de la mitad de lo habitual, modo SIN RESISTENCIA:
 //              no hace mas desescarches automaticos y mantiene el fallo (se quita si uno forzado calienta, o a mano).
+//              Si uno acaba por tiempo (mucho hielo), el intervalo baja 2 h y la ultima linea alterna "Desescarche N
+//              horas" (el intervalo ya ajustado) con la del aire: es informativo, no un fallo, y cede ante todo lo demas.
 //   Puerta     enciende la luz interior (5 min como mucho). Al cerrarla tras 20 s abierta, durante 15 min la nevera
 //              pide frio 1,5 C antes.
 //   Vacaciones 15 dias sin abrir la puerta: nevera a 10 C y congelador a -18 C hasta abrirla o tocar el boton
@@ -262,7 +264,7 @@ const char E6[] PROGMEM = "Error resistencia desescarche"; // el desescarche aca
 const char E7[] PROGMEM = "Compresor no enfria";          // 30 min de compresor y el evaporador no baja
 const char E8[] PROGMEM = "Rele compresor pegado";        // compresor parado 20 min y el congelador 8 grados bajo la consigna
 const char E9[] PROGMEM = "Nevera <0C";                   // media hora bajo cero
-const char E10[] PROGMEM = "Desescarche largo";           // el desescarche acaba por tiempo, sobre cero pero sin llegar a +10
+const char E10[] PROGMEM = "Desescarche %u horas";        // informativo (no entra en los fallos): el ultimo acabo por tiempo; horas de compresor hasta el siguiente
 const char E11[] PROGMEM = "Posible hielo en evaporador"; // una parada que enfriaba la nevera ya no la enfria
 const char E12[] PROGMEM = "Rendimiento bajo";            // el compresor trabaja mucho mas que el mes anterior
 const char E13[] PROGMEM = "Compresor 8 h sin parar";
@@ -274,6 +276,7 @@ const byte ERR_LEN = 40;                                  // tamano del bufer pa
 void errNombre(char* b, byte i, bool conMax = true) {     // texto del fallo i; las tres sondas comparten "Error sonda "
   if (i < 3) { strcpy_P(b, PSTR("Error sonda ")); strcat_P(b, i == 0 ? PSTR("congelador") : (i == 1 ? PSTR("nevera") : PSTR("evaporador"))); }
   else if (i == ER_NOENF && paros == 1 && !noEnfria) strcpy_P(b, PSTR("Compresor se paro 1 vez"));
+  else if (i == ER_DLARGO) snprintf_P(b, ERR_LEN, E10, descCada / 60);
   else strcpy_P(b, (PGM_P)pgm_read_word(&ERR_TXT[i - 3]));
   if (conMax && (i == ER_ALTA || i == ER_HUBO) && maxAl != -128) snprintf_P(b + strlen(b), 12, PSTR(", max %dC"), maxAl);
 }
@@ -786,7 +789,6 @@ void erroresTarea() {                          // cada 2 s: reune los fallos act
   if (noEnfria || paros) e |= BIT(ER_NOENF);
   if (relePeg) e |= BIT(ER_RELE);
   if (nevFria) e |= BIT(ER_NFRIA);
-  if (descLargo) e |= BIT(ER_DLARGO);
   if (hielo) e |= BIT(ER_HIELO);
   if (avisoRend) e |= BIT(ER_REND);
   if (marchaLarga) e |= BIT(ER_MARCHA);
@@ -989,6 +991,17 @@ void pintaMain() {
     else if (mqPos < fin) mqPos++;             // avanza una letra en cada refresco
     else if (mqEsp < 10) mqEsp++;              // pausa al final
     else { mqPos = 0; mqEsp = 0; ord++; }      // siguiente fallo
+    return;
+  }
+  unsigned long a = millis();
+  if (descLargo && !puertaAb && !vacaciones && (a >> 13 & 1)) {   // informativo: 8 s si y 8 no, alternando con la linea del aire
+    char e[ERR_LEN];
+    errNombre(e, ER_DLARGO);                   // "Desescarche N horas" no cabe: pasa letra a letra
+    unsigned int t = a & 8191;
+    byte fin = strlen(e) - 14, p = t < 2400 ? 0 : (t - 2400) / 300;
+    if (p > fin) p = fin;
+    e[p + 14] = 0;
+    texto(0, 40, e + p);
     return;
   }
   PGM_P n;

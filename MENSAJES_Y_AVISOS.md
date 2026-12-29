@@ -37,7 +37,6 @@ Salen en la última línea en texto normal, sin franja negra, para que no se con
 |---|---|---|
 | **Compresor se paro 1 vez** | Con el compresor en marcha (salida activa), en 10 minutos han subido a la vez el evaporador (1 °C o más) y el congelador (0,5 °C o más): el compresor no está girando, normalmente porque ha saltado su protector térmico tras un microcorte del relé. El programa corta, espera los 10 minutos de reposo y lo rearranca. Se mira cada 5 minutos de marcha seguida, desde el minuto 15, con la puerta cerrada. Si se repite antes de 24 horas pasa a fallo grave "Compresor no enfria" | A las 24 horas sin repetirse |
 | **Nevera <0C** | Nevera bajo cero durante media hora. El programa ya impide arrancar el compresor en ese caso | Al subir de 1 °C |
-| **Desescarche largo** | El desescarche acaba por tiempo máximo sin llegar a +15 °C aunque la resistencia sí calienta: mucho hielo o resistencia floja | Tras un desescarche que termine por temperatura |
 | **Posible hielo en evaporador** | Con la compuerta abierta del todo, el compresor en marcha y el congelador frío, la nevera no baja en 8 minutos de medida: el aire no pasa | Cuando vuelve a enfriar, o tras un desescarche completo |
 | **Rendimiento bajo** | Al cerrar un mes, el compresor ha trabajado un 25 % más que el mes anterior (y al menos 8 puntos más), o más del 85 % del tiempo | En la siguiente comparación mensual |
 | **Compresor 8 h sin parar** | 8 horas de compresor sin parar | Al parar el compresor |
@@ -60,6 +59,7 @@ Si hay varios mensajes a la vez, la franja los muestra uno tras otro. La página
 | Última | Aire: buscando | Aún no ha encontrado el pulso del reed: no sabe si la compuerta está abierta o cerrada |
 | Última | Aire abierto / Aire a medias / Aire cerrado | Posición de la compuerta: abierta del todo, media (~50 %) o cerrada |
 | Última | Puerta abierta | Puerta abierta, antes de los 2 minutos |
+| Última | Desescarche N horas | El último desescarche acabó por tiempo máximo (45 minutos) sin llegar a +15 °C aunque la resistencia sí calienta: había mucho hielo, y el intervalo se ha acortado 2 horas. N son las horas de compresor entre desescarches ya ajustadas (de 6 a 24). Es solo informativo (hasta el 23/12 era el aviso "Desescarche largo" y tapaba los demás mensajes): alterna cada 8 segundos con la línea del aire, pasando letra a letra porque no cabe; no se muestra con la puerta abierta, en vacaciones ni si hay algún fallo o aviso, y no entra en la página FALLOS ni en el historial. Se quita tras un desescarche que termine por temperatura |
 | Sondas | -- | En lugar de la temperatura, si esa sonda falla |
 
 ## Otros sonidos
