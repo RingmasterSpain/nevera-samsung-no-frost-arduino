@@ -14,7 +14,7 @@
 //   La Nokia va a 3,3 V; sus cinco lineas de datos, con las resistencias en serie que ya tiene montadas.
 //
 // QUE HACE
-//   Consignas  nevera 8 C (ajuste 4 a 9) y congelador -18 C (ajuste -16 a -22, de 2 en 2). Se guardan en la EEPROM.
+//   Consignas  nevera 6 C (ajuste 4 a 9) y congelador -18 C (ajuste -16 a -22, de 2 en 2). Se guardan en la EEPROM.
 //   Compresor  por el congelador (consigna +-2) y por la nevera si pasa de consigna+2, sin bajar el congelador de su
 //              consigna-4. No arranca con la nevera bajo cero (salvo congelador por encima de consigna+6).
 //              10 min minimo parado (tambien al encender) y 10 min minimo en marcha.
@@ -40,7 +40,7 @@
 //              congelador 2 C por encima de su consigna, espera a que se enfrien (6 h como mucho) antes del preenfriado.
 //   Puerta     enciende la luz interior (5 min como mucho). Al cerrarla tras 20 s abierta, durante 15 min la nevera
 //              pide frio 1,5 C antes.
-//   Vacaciones 15 dias sin abrir la puerta: nevera a 10 C y congelador a -18 C hasta abrirla o tocar el boton
+//   Vacaciones 15 dias sin abrir la puerta: nevera a 8 C y congelador a -18 C hasta abrirla o tocar el boton
 //              (necesita el interruptor de puerta; sin el no entra nunca).
 //   Sondas     temperatura segun la tabla 502AT del manual de servicio; correccion por sonda con la orden K.
 //   Alarmas    corte de luz largo (al encender, congelador mucho mas caliente que el ultimo dato guardado): pitido suave
@@ -167,14 +167,14 @@ float temp[3] = {0, 0, 0};
 bool fallo[3] = {true, true, true}, iniciado[3] = {false, false, false};
 byte malas[3] = {0, 0, 0};
 int8_t ofs[3] = {0, 0, 0};                     // correccion de cada sonda, en decimas de grado
-int8_t setR = 8, setF = -18;                   // nevera a 8 C por defecto (17/12/2026: a 3-5 C se helaban latas)
-// Modo vacaciones: 15 dias sin abrir la puerta -> nevera a 10 C y congelador a -18 C. Se quita al abrirla o tocar el
+int8_t setR = 6, setF = -18;                   // nevera a 6 C por defecto (26/12/2026, el valor en uso; con 3-5 C se helaban latas)
+// Modo vacaciones: 15 dias sin abrir la puerta -> nevera a 8 C y congelador a -18 C. Se quita al abrirla o tocar el
 // boton. Solo funciona si alguna vez se ha visto abrirse la puerta (sin interruptor conectado no entraria nunca).
 const unsigned int VAC_H = 360;
-const int8_t VAC_R = 10, VAC_F = -18;
+const int8_t VAC_R = 8, VAC_F = -18;
 bool vacaciones = false, puertaVista = false;
 unsigned int sinAbrir = 0;                     // horas sin abrir la puerta
-float consR() { return vacaciones ? VAC_R : setR; }
+float consR() { return vacaciones && setR < VAC_R ? VAC_R : setR; }   // con la nevera ajustada a 9, vacaciones no la baja a 8
 float consF() { return vacaciones ? VAC_F : setF; }
 // Adelanto por puerta: al cerrarla tras 20 s abierta, durante 15 min la nevera pide frio 1,5 C antes, porque el aire
 // se ha calentado y la sonda tarda en notarlo.
@@ -798,7 +798,7 @@ void minutoTarea() {
       if (t > maxAl) maxAl = t;
     }
   } else if (fallo[0] || temp[0] < ALTA_TEMP - 2.0) { if (altaTemp) huboAlta = true; altaMin = 0; altaTemp = false; }
-  float lim = consR() + NEV_CAL;               // con 8 C salta a 12; en vacaciones (10 C), a 14
+  float lim = consR() + NEV_CAL;               // con 6 C salta a 10; en vacaciones (8 C), a 12
   if (!fallo[2] && temp[2] > lim) {
     if (fase == NORMAL && minutos > ALTA_GRACIA && nevMin < 60000U) nevMin++;
     if (nevMin >= NEV_CAL_MIN) nevCal = true;
@@ -1245,7 +1245,7 @@ void cargaEeprom() {
     for (byte i = 0; i < LOG_N; i++) EEPROM.put(EE_LOG + (int)i * 8, (unsigned int)0xFFFF);
     for (byte i = 0; i < USO_N; i++) EEPROM.update(EE_USO + i, 0);
     EEPROM.put(EE_COMPMIN, (unsigned int)0); EEPROM.put(EE_NDESC, (unsigned int)0);
-    EEPROM.update(EE_SETR, (byte)(int8_t)8); EEPROM.update(EE_SETF, (byte)(int8_t) - 18);
+    EEPROM.update(EE_SETR, (byte)(int8_t)6); EEPROM.update(EE_SETF, (byte)(int8_t) - 18);
     for (byte i = 0; i < 3; i++) EEPROM.update(EE_OFS + i, 0);
     EEPROM.update(EE_ALNIV, 0); EEPROM.update(EE_ALTEMP, 0); EEPROM.update(EE_ALHORAS, 0);
     EEPROM.put(EE_DESCCADA, DESC_INI); EEPROM.put(EE_DIAS, (unsigned int)0);
@@ -1265,7 +1265,7 @@ void cargaEeprom() {
   EEPROM.get(EE_HTOT, hTot); EEPROM.get(EE_CTOT, cTot); EEPROM.get(EE_NENC, nEnc);
   EEPROM.get(EE_RTOT, rTot); if (rTot > cTot) rTot = 0;           // celdas sin estrenar (0xFF) o datos reiniciados (cTot a cero): empieza de cero
   nEnc++; EEPROM.put(EE_NENC, nEnc);
-  if (setR < 4 || setR > 9) setR = 8;
+  if (setR < 4 || setR > 9) setR = 6;
   if (setF < -22 || setF > -16) setF = -18;
   if (descCada < DESC_MIN || descCada > DESC_TOPE) descCada = DESC_INI;
   EEPROM.get(EE_SINABRIR, sinAbrir); puertaVista = EEPROM.read(EE_PVISTA) == 1;
