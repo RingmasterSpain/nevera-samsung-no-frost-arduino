@@ -46,7 +46,7 @@
 //   Alarmas    corte de luz largo (al encender, congelador mucho mas caliente que el ultimo dato guardado): pitido suave
 //              y aviso fijo en pantalla una semana; el pitido se repite a intervalos desiguales (CORTE_REPITE) hasta
 //              anularla con 1,5 s de boton.
-//              Congelador por encima de -10 C media hora o nevera 4 C por encima de su consigna dos horas (no en las
+//              Congelador por encima de -10 C media hora o nevera 6 C por encima de su consigna dos horas (no en las
 //              6 h tras encender): pitido cada hora hasta confirmarlo; se guarda la maxima del congelador.
 //              Si a la hora el congelador sigue sin bajar con el compresor en marcha y la nevera bien, el fallo pasa a
 //              llamarse "Puerta congelador abierta" (tambien puede ser la junta o falta de gas).
@@ -147,7 +147,7 @@ const byte CORTE_REPITE[] PROGMEM = {1, 13, 37, 47, 53, 83, 97, 106, 126, 137, 1
 const float ALTA_TEMP = -10.0;
 const unsigned int ALTA_MIN = 30, ALTA_GRACIA = 360;  // media hora; no se mira en las 6 h tras encender
 const unsigned int ALTA_TRAS_DESC = 45;               // ni en los 45 min siguientes a un desescarche
-const float NEV_CAL = 4.0;                            // nevera 4 C por encima de su consigna 2 h: fallo "Nevera caliente"
+const float NEV_CAL = 6.0;                            // nevera 6 C por encima de su consigna 2 h: fallo "Nevera caliente"
 const unsigned int NEV_CAL_MIN = 120;
 const unsigned int POT_COMP_W = 110, POT_RES_W = 150; // consumo medio con el compresor en marcha y de la resistencia de desescarche, en vatios
 const byte USO_TOPE = 85;                             // % de compresor que avisa siempre
@@ -285,7 +285,7 @@ __attribute__((noinline)) unsigned int graves() { return (paros == 1 && !noEnfri
 // Textos completos (sin acentos: la fuente no los tiene). En la pantalla principal pasan letra a letra por la franja negra.
 const char E3[] PROGMEM = "Error compuerta";              // el motor gira 30 s y no llega el pulso del reed
 const char E4[] PROGMEM = "Congelador >-10C";             // media hora por encima de -10
-const char E5[] PROGMEM = "Nevera caliente";              // dos horas 4 C por encima de la consigna
+const char E5[] PROGMEM = "Nevera caliente";              // dos horas 6 C por encima de la consigna
 const char E6[] PROGMEM = "Error resistencia desescarche"; // el desescarche acaba por tiempo con el evaporador bajo cero
 const char E7[] PROGMEM = "Compresor no enfria";          // 30 min de compresor y el evaporador no baja
 const char E8[] PROGMEM = "Rele compresor pegado";        // compresor parado 20 min y el congelador 8 grados bajo la consigna
@@ -798,7 +798,7 @@ void minutoTarea() {
       if (t > maxAl) maxAl = t;
     }
   } else if (fallo[0] || temp[0] < ALTA_TEMP - 2.0) { if (altaTemp) huboAlta = true; altaMin = 0; altaTemp = false; }
-  float lim = consR() + NEV_CAL;               // con 6 C salta a 10; en vacaciones (8 C), a 12
+  float lim = consR() + NEV_CAL;               // con 6 C salta a 12; en vacaciones (8 C), a 14
   if (!fallo[2] && temp[2] > lim) {
     if (fase == NORMAL && minutos > ALTA_GRACIA && nevMin < 60000U) nevMin++;
     if (nevMin >= NEV_CAL_MIN) nevCal = true;
