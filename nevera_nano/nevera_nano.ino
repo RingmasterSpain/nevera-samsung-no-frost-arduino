@@ -28,7 +28,7 @@
 //   Desescarche adaptativo: cada 6 a 24 h de compresor segun lo que tarde el anterior (si tarda poco, 2 h mas cada
 //              vez), y como mucho cada 3 dias de reloj. Antes, preenfriado: congelador
 //              3 C por debajo de la consigna (90 min como mucho). Resistencia (150 W) hasta +15 C en cualquiera de las
-//              dos sondas del congelador o 45 min; luego 5 min de goteo. Tras un apagado, el primero llega como mucho
+//              dos sondas del congelador o 52 min; luego 5 min de goteo. Tras un apagado, el primero llega como mucho
 //              a las 4 h. Si en dos seguidos el evaporador sube menos de la mitad de lo habitual, modo SIN RESISTENCIA:
 //              no hace mas desescarches automaticos y mantiene el fallo (se quita si uno forzado calienta, o a mano).
 //              Si uno acaba por tiempo (mucho hielo), el intervalo baja 2 h y la ultima linea alterna "Desescarche N
@@ -105,11 +105,11 @@ const unsigned int DESC_MIN = 360, DESC_INI = 480, DESC_TOPE = 1440; // minutos 
 const unsigned int DESC_MAX_H = 72;            // y como mucho 3 dias de reloj desde el anterior, aunque el compresor trabaje poco
 const float DESC_FIN_TEMP = 15.0;              // 15 C: la resistencia pasa junto al tubo de la sonda (16/12/2026)
 // La resistencia nueva es de 150 W (la original era de 310 W): los tiempos van al doble, mas o menos. Son estimaciones
-// hasta ver el primer desescarche real: tope 45 min (25 sin sonda de evaporador).
-const unsigned long DESC_PAUSA = 5000UL, DESC_MAX = 2700000UL, DESC_MAX_SIN_SENSOR = 1500000UL, GOTEO = 300000UL;
+// hasta ver el primer desescarche real: tope 52 min (25 x 310/150; 25 sin sonda de evaporador).
+const unsigned long DESC_PAUSA = 5000UL, DESC_MAX = 3120000UL, DESC_MAX_SIN_SENSOR = 1500000UL, GOTEO = 300000UL;
 const float PRE_DELTA = 3.0;                    // preenfriado: antes de desescarchar, congelador 3 C por debajo de la consigna
 const unsigned long PRE_MAX = 5400000UL;       // ... o como mucho 90 min intentandolo
-const unsigned long DESC_LENTO = 2160000UL, DESC_RAPIDO = 1200000UL;   // mas de 36 min: mucho hielo; menos de 20: poco
+const unsigned long DESC_LENTO = 2460000UL, DESC_RAPIDO = 1380000UL;   // mas de 41 min: mucho hielo; menos de 23: poco
 
 // ---- Compuerta ----
 // Ventana de medida (2 min de asiento + 8 de medida con la compuerta abierta): solo para el aviso de posible hielo.
@@ -180,7 +180,7 @@ byte fase = NORMAL;
 unsigned long tFase = 0, tResOn = 0;
 bool avisoDesc = false;
 // Modo SIN RESISTENCIA: si en dos desescarches seguidos el evaporador sube menos de la mitad de lo habitual, se dejan
-// de hacer desescarches automaticos (no sirven y la nevera esta 45 min sin enfriar). Vuelve solo si un desescarche
+// de hacer desescarches automaticos (no sirven y la nevera esta 52 min sin enfriar). Vuelve solo si un desescarche
 // forzado calienta, o a mano en el ajuste "Resistencia" o con la orden H 1.
 bool sinRes = false;
 byte nFallaRes = 0, subUsual = 0;              // desescarches fallidos seguidos; subida habitual del evaporador (grados)
