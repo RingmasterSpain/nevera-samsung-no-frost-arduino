@@ -26,13 +26,18 @@
 //              sigue pidiendo. Por debajo de consigna-1 y en el desescarche, cerrada al momento.
 //              Sin sonda de nevera, repite el % de apertura aprendido. Si pasa dos dias sin moverse, da una vuelta.
 //   Desescarche adaptativo: cada 6 a 24 h de compresor segun lo que tarde el anterior (si tarda poco, 2 h mas cada
-//              vez), y como mucho cada 3 dias de reloj. Antes, preenfriado: congelador
+//              vez, o 4 si casi nada), y como mucho cada 3 dias de reloj. Antes, preenfriado: congelador
 //              3 C por debajo de la consigna (90 min como mucho). Resistencia (150 W) hasta +15 C en cualquiera de las
-//              dos sondas del congelador o 52 min; luego 5 min de goteo. Tras un apagado, el primero llega como mucho
-//              a las 4 h. Si en dos seguidos el evaporador sube menos de la mitad de lo habitual, modo SIN RESISTENCIA:
+//              dos sondas del congelador o 52 min; luego 5 min de goteo.
+//              Si en dos seguidos el evaporador sube menos de la mitad de lo habitual, modo SIN RESISTENCIA:
 //              no hace mas desescarches automaticos y mantiene el fallo (se quita si uno forzado calienta, o a mano).
-//              Si uno acaba por tiempo (mucho hielo), el intervalo baja 2 h y la ultima linea alterna "Desescarche N
-//              horas" (el intervalo ya ajustado) con la del aire: es informativo, no un fallo, y cede ante todo lo demas.
+//              Si uno acaba por tiempo con el evaporador aun por debajo de +5 C (quedaba hielo), el intervalo baja 2 h
+//              y la ultima linea alterna "Desescarche N horas" (el intervalo ya ajustado) con la del aire: es
+//              informativo, no un fallo, y cede ante todo lo demas. Si acaba por tiempo ya sobre +5 C, no se toca.
+//   Carga      el programa recuerda lo que dura normalmente una marcha del compresor. Si una dura 1 h mas (comida o
+//              bebida caliente recien metida), la pantalla pone "Carga" y esos minutos de mas no cuentan para el
+//              desescarche (6 h como mucho entre dos desescarches). Y si toca desescarche con la nevera o el
+//              congelador 2 C por encima de su consigna, espera a que se enfrien (6 h como mucho) antes del preenfriado.
 //   Puerta     enciende la luz interior (5 min como mucho). Al cerrarla tras 20 s abierta, durante 15 min la nevera
 //              pide frio 1,5 C antes.
 //   Vacaciones 15 dias sin abrir la puerta: nevera a 10 C y congelador a -18 C hasta abrirla o tocar el boton
@@ -43,6 +48,8 @@
 //              anularla con 1,5 s de boton.
 //              Congelador por encima de -10 C media hora o nevera 4 C por encima de su consigna dos horas (no en las
 //              6 h tras encender): pitido cada hora hasta confirmarlo; se guarda la maxima del congelador.
+//              Si a la hora el congelador sigue sin bajar con el compresor en marcha y la nevera bien, el fallo pasa a
+//              llamarse "Puerta congelador abierta" (tambien puede ser la junta o falta de gas).
 //              Puerta abierta: 1 pitido a los 2 min, 2 a los 3 min... hasta 5 pitidos cada minuto.
 //              Tambien avisa de nevera bajo cero, rele pegado (sigue enfriando con el compresor parado), compresor
 //              que no enfria, marcha de 8 h sin parar y posible hielo en el evaporador.
@@ -110,6 +117,12 @@ const unsigned long DESC_PAUSA = 5000UL, DESC_MAX = 3120000UL, DESC_MAX_SIN_SENS
 const float PRE_DELTA = 3.0;                    // preenfriado: antes de desescarchar, congelador 3 C por debajo de la consigna
 const unsigned long PRE_MAX = 5400000UL;       // ... o como mucho 90 min intentandolo
 const unsigned long DESC_LENTO = 2460000UL, DESC_RAPIDO = 1380000UL;   // mas de 41 min: mucho hielo; menos de 23: poco
+const float DESC_SIN_HIELO = 5.0;              // con hielo la sonda se queda cerca de 0 C: si acaba por tiempo ya por encima de +5, no quedaba
+// Carga (24/12/2026: 16 bebidas calientes llenaron el contador y adelantaron un desescarche que no hacia falta). El hielo
+// crece poco a poco; una marcha que de golpe dura 1 h mas de lo habitual es comida caliente, y sus minutos de mas no
+// cuentan para el desescarche (como mucho 6 h entre dos desescarches: despues vuelven a contar, por si es hielo).
+// No se aplica con el aviso de posible hielo ni con la puerta del congelador abierta, que es lo que mas escarcha.
+const unsigned int CARGA_MAS = 60, CARGA_TOPE = 360;
 
 // ---- Compuerta ----
 // Ventana de medida (2 min de asiento + 8 de medida con la compuerta abierta): solo para el aviso de posible hielo.
@@ -174,6 +187,10 @@ unsigned int horasDesc = 0;                    // horas de reloj desde el ultimo
 unsigned int arranques = 0, compMin = 0, nDesc = 0, seq = 0, descCada = DESC_INI;
 byte arrInt = 0, marchaInt = 0, movInt = 0, logHead = 0, logCnt = 0;
 bool primerReg = true, descForzado = false;
+unsigned int marchaUsual = 60;                 // minutos que dura normalmente una marcha del compresor (media de las que acaban solas)
+bool pCong = false;                            // la alarma del congelador parece la puerta del congelador abierta
+bool carga = false;                            // la marcha actual va 1 h mas larga de lo habitual y sus minutos no cuentan
+unsigned int cargaMin = 0, preMin = 0;         // minutos de carga descontados desde el ultimo desescarche; minutos de preenfriado
 
 enum { NORMAL, D_ESPERA, D_CALOR, D_GOTEO };
 byte fase = NORMAL;
@@ -271,6 +288,7 @@ const char E12[] PROGMEM = "Rendimiento bajo";            // el compresor trabaj
 const char E13[] PROGMEM = "Compresor 8 h sin parar";
 const char E14[] PROGMEM = "Hubo temperatura alta";       // hubo alarma de temperatura y ya paso
 const char E15[] PROGMEM = "Puerta abierta";              // mas de 2 min
+const char E16[] PROGMEM = "Puerta congelador abierta";  // alarma del congelador con el compresor en marcha, la nevera bien y el congelador sin bajar
 const char* const ERR_TXT[] PROGMEM = {E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15};
 const byte ERR_LEN = 40;                                  // tamano del bufer para un texto de fallo
 
@@ -278,6 +296,7 @@ void errNombre(char* b, byte i, bool conMax = true) {     // texto del fallo i; 
   if (i < 3) { strcpy_P(b, PSTR("Error sonda ")); strcat_P(b, i == 0 ? PSTR("congelador") : (i == 1 ? PSTR("nevera") : PSTR("evaporador"))); }
   else if (i == ER_NOENF && paros == 1 && !noEnfria) strcpy_P(b, PSTR("Compresor se paro 1 vez"));
   else if (i == ER_DLARGO) snprintf_P(b, ERR_LEN, E10, descCada / 60);
+  else if (i == ER_ALTA && pCong && conMax) strcpy_P(b, E16);   // en el historial y el puerto serie, siempre el nombre general
   else strcpy_P(b, (PGM_P)pgm_read_word(&ERR_TXT[i - 3]));
   if (conMax && (i == ER_ALTA || i == ER_HUBO) && maxAl != -128) snprintf_P(b + strlen(b), 12, PSTR(", max %dC"), maxAl);
 }
@@ -394,7 +413,12 @@ void controlComp() {
   quiereComp = pideF || pideR;
   if (!fallo[2] && temp[2] < 0.0 && temp[0] < setF + 6.0) quiereComp = false;    // nevera bajo cero
   if (quiereComp && !compOn && d >= MIN_OFF) setComp(true);
-  if (!quiereComp && compOn && d >= MIN_ON) setComp(false);
+  if (!quiereComp && compOn && d >= MIN_ON) {
+    // Media de lo que duran las marchas que acaban solas. Una mucho mas larga (carga) entra recortada: asi la media
+    // sigue a un alargamiento progresivo (hielo, verano) y apenas se mueve por una carga suelta.
+    if (!preenf) marchaUsual = (marchaUsual * 3 + min((unsigned int)(d / 60000UL), marchaUsual + CARGA_MAS)) / 4;
+    setComp(false);
+  }
 }
 
 // ---------- Desescarche ----------
@@ -407,7 +431,11 @@ void descTarea() {
       bool toca = !sinRes && (compMin >= descCada || horasDesc >= DESC_MAX_H);
       if (!toca) preenf = false;
       else if (!preenf && !descForzado && !fallo[0]) { preenf = true; tPre = millis(); evt(F("preenfriado: inicio")); }
-      bool listo = !preenf || fallo[0] || temp[0] <= consF() - PRE_DELTA || millis() - tPre >= PRE_MAX;
+      // Con algo lejos de su consigna (carga recien metida) se espera a que se enfrie, 6 h como mucho, y los 90 min
+      // del preenfriado empiezan despues. No se espera con posible hielo ni con la puerta del congelador abierta.
+      bool espera = preMin < CARGA_TOPE && !pCong && !hielo && ((!fallo[2] && temp[2] > consR() + 2.0) || temp[0] > consF() + 2.0);
+      if (espera) tPre = millis();
+      bool listo = !preenf || fallo[0] || (!espera && (temp[0] <= consF() - PRE_DELTA || millis() - tPre >= PRE_MAX));
       if (descForzado || (toca && listo && (!compOn || millis() - tCompCambio >= MIN_ON))) {
         descForzado = false; preenf = false;
         setComp(false); fase = D_ESPERA; tFase = millis(); evt(F("desescarche: inicio"));
@@ -445,18 +473,19 @@ void descTarea() {
           Serial.print(F("EVT,")); Serial.print(millis() / 1000); Serial.print(F(",desesc subida "));
           Serial.print(sub); Serial.print(F(" de ")); Serial.println(ref);
         }
-        descLargo = !porTemp && !fallaRes && !fallo[1];
+        bool mucho = !porTemp && temp[1] < DESC_SIN_HIELO;         // acabo por tiempo y aun quedaba hielo
+        descLargo = mucho && !fallaRes && !fallo[1];
         if (porTemp) hielo = false;
         if (fallo[1] || fallaRes) descCada = DESC_INI;             // sin sonda o sin calor: intervalo fijo
-        else if (!porTemp) descCada -= 120;                        // no llego a fundir todo: mucho hielo
+        else if (mucho) descCada -= 120;                           // no llego a fundir todo: mucho hielo
+        else if (!porTemp) ;                                       // tope de tiempo ya sin hielo: falta potencia, el intervalo no se toca
         else if (dur > DESC_LENTO) descCada -= 60;                 // tardo mucho: desescarchar antes
-        else if (dur < DESC_RAPIDO && compMin >= descCada) descCada += 120;  // tardo poco (poco hielo): 2 h de compresor mas
+        else if (dur < DESC_RAPIDO && compMin >= descCada) descCada += dur < DESC_RAPIDO / 2 ? 240 : 120;  // poco hielo: 2 h mas (4 si casi nada)
         if (descCada < DESC_MIN) descCada = DESC_MIN;
         if (descCada > DESC_TOPE) descCada = DESC_TOPE;
-        nDesc++; compMin = 0; horasDesc = 0; EEPROM.put(EE_HDESC, horasDesc);
+        nDesc++; compMin = 0; cargaMin = 0; horasDesc = 0; EEPROM.put(EE_HDESC, horasDesc);
         EEPROM.put(EE_COMPMIN, compMin); EEPROM.put(EE_NDESC, nDesc); EEPROM.put(EE_DESCCADA, descCada);
         EEPROM.put(EE_RTOT, rTot);
-        if (sinSondas) evt(F("desesc cortado: fallan las dos sondas del congelador"));
         Serial.print(F("EVT,")); Serial.print(millis() / 1000);
         Serial.print(porTemp ? F(",desesc fin temp ") : F(",desesc fin TIEMPO "));
         Serial.print(dur / 1000);
@@ -501,10 +530,6 @@ void dampFin(bool porPulso) {
   } else pos = destino;                        // por tiempo desde el pulso: abierta o media
   dEst = D_QUIETO; tDampFin = millis(); contra = 0;
   evalReset();
-  Serial.print(F("EVT,")); Serial.print(millis() / 1000);
-  Serial.print(F(",compuerta en parada ")); Serial.print(pos);
-  Serial.print(porPulso ? F(" (pulso) ") : F(" (tiempo) ")); Serial.print(dur);
-  Serial.print(F(" ms, periodo ")); Serial.println(periodo);
 }
 
 void dampTarea() {
@@ -536,29 +561,18 @@ void planifica() {
   if (e >= 2.0 || v >= 0.75 || adel) o = 1;   // lejos de consigna o calentandose deprisa (puerta)
   else if (e > HIS_R) o = pideF ? 2 : 1;      // algo alta: media si el frio lo pide el congelador; si solo la nevera, abierta
   else if (e <= 0.0 && pideF) o = 0;           // en consigna y el congelador cargado: no enfriar la nevera de mas
-  if (o != objetivo) {
-    objetivo = o;
-    Serial.print(F("EVT,")); Serial.print(millis() / 1000); Serial.print(F(",compuerta: "));
-    Serial.println(o == 1 ? F("abrir") : (o == 2 ? F("media") : F("cerrar")));
-  }
+  objetivo = o;
 }
 
 void actualizaQuiere() {
   bool q = quiereAbierta;
-  if (fallo[2]) q = (compMin % 30) < (unsigned int)fracAb * 30 / 100;      // sin sonda: ciclo aprendido
+  if (fallo[2]) q = ((unsigned int)cTot % 30) < (unsigned int)fracAb * 30 / 100;      // sin sonda: ciclo aprendido
   else if (temp[2] > consR() + HIS_R - (adel ? ADEL_C : 0.0)) q = true;
   else if (temp[2] < consR() - HIS_R) q = false;
-  if (q != quiereAbierta) {
-    quiereAbierta = q; contra = 0;
-    evt(q ? F("nevera pide ABRIR") : F("nevera pide CERRAR"));
-  }
+  if (q != quiereAbierta) { quiereAbierta = q; contra = 0; }
 }
 
 void decide(byte c) {
-  Serial.print(F("EVT,")); Serial.print(millis() / 1000);
-  Serial.print(F(",ventana parada ")); Serial.print(pos);
-  Serial.print(F(" cambio ")); pTemp(temp[2] - rIni);
-  Serial.println(c == 1 ? F(" -> ENFRIA") : (c == 2 ? F(" -> NO ENFRIA") : F(" -> dudoso")));
   if (c == 0) return;
   if (c == 1) hielo = false;
   else if (pos == 1 && !fallo[0] && temp[0] < setF + 4.0) hielo = true;   // enfriaba y ya no, con el congelador frio
@@ -634,7 +648,7 @@ void guardaReg() {
 }
 
 void vuelcaLog() {
-  Serial.println(F("VOLCADO,seq,F,E,R,comp,desc,parada,clase,abrir,minComp,arranques,movComp,fallo,arranqueArduino"));
+  Serial.println(F("VOLCADO"));               // columnas: seq,F,E,R,comp,desc,parada,clase,abrir,minComp,arranques,movComp,fallo,arranqueArduino
   for (byte i = 0; i < logCnt; i++) {
     wdt_reset();
     Reg g;
@@ -654,10 +668,10 @@ void estadoSerie() {
   Serial.print(puertaAb); Serial.print(','); Serial.println(alNivel);
 }
 
-void configSerie() {                           // CFG,nevera,congelador,ofs0,ofs1,ofs2,descCada,dias,usoBase,uso30,%abierta,encendidos,horas,minComp,fallos
+void configSerie() {                           // CFG,nevera,congelador,ofs0,ofs1,ofs2,descCada,dias,usoBase,uso30,%abierta,encendidos,horas,minComp,fallos,marchaUsual
   Serial.print(F("CFG"));
-  const long v[] = {setR, setF, ofs[0], ofs[1], ofs[2], (long)descCada, (long)dias, usoBase, usoMedia(), fracAb, (long)nEnc, (long)hTot, (long)cTot, (long)errores};
-  for (byte i = 0; i < 14; i++) { Serial.print(','); Serial.print(v[i]); }
+  const long v[] = {setR, setF, ofs[0], ofs[1], ofs[2], (long)descCada, (long)dias, usoBase, usoMedia(), fracAb, (long)nEnc, (long)hTot, (long)cTot, (long)errores, (long)marchaUsual};
+  for (byte i = 0; i < 15; i++) { Serial.print(','); Serial.print(v[i]); }
   Serial.println();
 }
 
@@ -734,6 +748,14 @@ void paroTarea() {                             // cada minuto
     hParo = hTot; pN = 0;
     return;
   }
+  // Puerta del congelador: una hora por encima de -10 C y, con el compresor en marcha y la nevera bien, el congelador
+  // no ha bajado nada en 10 min. (Una carga caliente tambien dispara la alarma, pero a la hora ya va bajando.)
+  // Se mira tras media hora de marcha y no justo despues de un desescarche. Al saltar entra como fallo nuevo (pitidos
+  // e historial aunque la alarma ya estuviera confirmada); se retira si el congelador baja medio grado en 10 min.
+  if (pN >= 2 && altaTemp && altaMin >= ALTA_MIN * 2 && minDesc >= ALTA_TRAS_DESC && millis() - tCompCambio >= 1800000UL) {
+    if (f <= pF[0] - 5) pCong = false;
+    else if (!pCong && f >= pF[0] && !fallo[2] && temp[2] <= consR() + 2.0) { pCong = true; errores &= ~BIT(ER_ALTA); ackMask &= ~BIT(ER_ALTA); }
+  }
   pE[0] = pE[1]; pF[0] = pF[1]; pE[1] = e; pF[1] = f;
   if (pN < 2) pN++;
 }
@@ -743,8 +765,15 @@ void minutoTarea() {
   paroTarea();
   if (digitalRead(PIN_DESC)) rTot++;           // minutos de resistencia, para el consumo (se guardan al acabar el desescarche)
   if (fase == NORMAL && minDesc < 1000) minDesc++;
+  unsigned int mc = (millis() - tCompCambio) / 60000UL;            // minutos en el estado actual del compresor
+  if (!altaTemp) pCong = false;
+  // Los minutos de carga (pasada 1 h de lo habitual) no cuentan para el desescarche, hasta 6 h por intervalo.
+  // En el preenfriado cuentan siempre: esa marcha es larga a proposito.
+  carga = compOn && !preenf && !pCong && !hielo && mc > marchaUsual + CARGA_MAS && cargaMin < CARGA_TOPE;
+  if (preenf) preMin++; else preMin = 0;
   if (compOn) {
-    if (compMin < 60000U) compMin++; cTot++; if (marchaInt < 63) marchaInt++; compDia++;
+    if (carga) cargaMin++; else if (compMin < 60000U) compMin++;
+    cTot++; if (marchaInt < 63) marchaInt++; compDia++;
     if (!fallo[2]) { onMin++; if (quiereAbierta) abMin++; }
   }
   if (!fallo[0] && temp[0] > ALTA_TEMP) {
@@ -766,7 +795,6 @@ void minutoTarea() {
   } else altaBip = 0;
   if (!fallo[2] && temp[2] < 0.0) { if (nevFrioMin < 250) nevFrioMin++; if (nevFrioMin >= NEV_FRIA_MIN) nevFria = true; }
   else if (fallo[2] || temp[2] > 1.0) { nevFrioMin = 0; nevFria = false; }
-  unsigned int mc = (millis() - tCompCambio) / 60000UL;            // minutos en el estado actual del compresor
   marchaLarga = compOn && mc >= MARCHA_MAX;
   if (compOn || fallo[0] || temp[0] > setF - 6.0) relePeg = false;
   else if (mc >= RELE_MIN && temp[0] < setF - 8.0) relePeg = true;
@@ -967,7 +995,7 @@ void pintaMain() {
   if (fase == D_GOTEO) strcpy_P(b, PSTR("Goteo"));
   else if (fase != NORMAL) strcpy_P(b, PSTR("Descongelando"));
   else if (preenf && compOn) strcpy_P(b, PSTR("Preenfriando"));
-  else if (compOn) snprintf_P(b, 15, PSTR("Enfriando %um"), m);
+  else if (compOn) snprintf_P(b, 15, carga ? PSTR("Carga %um") : PSTR("Enfriando %um"), m);   // "Carga": marcha mucho mas larga de lo habitual, sus minutos no cuentan
   else if (quiereComp) {                       // cuenta atras del bloqueo de rearranque
     unsigned long d = millis() - tCompCambio;
     unsigned int r = d < MIN_OFF ? (MIN_OFF - d) / 1000UL : 0;
@@ -1180,7 +1208,7 @@ void serieTarea() {
     if (i >= 0 && i <= 2 && v >= -50 && v <= 50) {
       ofs[i] = v; EEPROM.update(EE_OFS + i, (byte)ofs[i]); iniciado[i] = false;
       configSerie();
-    } else Serial.println(F("ERR,uso: K sonda(0-2) decimas(-50..50)"));
+    } else Serial.println(F("ERR"));
   }
 }
 
@@ -1197,7 +1225,7 @@ void cargaEeprom() {
     if (marcaOk(EE_MAGIC)) m1 = true;
     if (marcaOk(EE_MAGIC2)) m2 = true;
   }
-  if (m1 != m2) evt(F("EEPROM: marca repuesta, datos conservados"));
+  if (m1 != m2) evt(F("EEPROM: marca repuesta"));
   if (!m1 && !m2) {
     for (byte i = 0; i < LOG_N; i++) EEPROM.put(EE_LOG + (int)i * 8, (unsigned int)0xFFFF);
     for (byte i = 0; i < USO_N; i++) EEPROM.update(EE_USO + i, 0);
@@ -1234,7 +1262,6 @@ void cargaEeprom() {
   avisoDesc = sinRes || nFallaRes;
   EEPROM.get(EE_HDESC, horasDesc); if (horasDesc > 1000) horasDesc = 0;
   if (compMin > 3000) compMin = 0;
-  if (compMin + 240 < descCada) compMin = descCada - 240;         // tras un apagado, desescarche a las 4 h como mucho
   if (alNivel > 2 || alHoras > CORTE_HORAS || !alHoras) alNivel = 0;
   if (fracAb < 10 || fracAb > 100) fracAb = 40;
   logInicia();
