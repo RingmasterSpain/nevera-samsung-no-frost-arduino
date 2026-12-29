@@ -50,7 +50,8 @@
 //              (o si pasa del 85 %). Al compararse mes a mes se adapta solo al verano y al invierno.
 //   Pantalla   la luz de fondo se enciende al abrir la puerta o tocar el boton y se apaga 30 s despues.
 //   Arranque   al dar corriente, con la luz encendida: 5 s con version, fecha del programa, encendidos y horas totales
-//              de funcionamiento, y 5 s con horas de compresor, % de uso, consumo (110 W con el compresor en marcha)
+//              de funcionamiento, y 5 s con horas de compresor, % de uso, consumo (110 W con el compresor en marcha
+//              mas 150 W los minutos de resistencia)
 //              y desescarches. Despues pasa a las temperaturas.
 //   Fallos     cada fallo tiene su mensaje (lista en ERR_TXT y en MENSAJES_Y_AVISOS.md); la ultima linea los muestra en
 //              una franja negra, con el texto desplazandose si no cabe; la pagina FALLOS los lista. Dos pitidos al
@@ -128,7 +129,7 @@ const unsigned int ALTA_MIN = 30, ALTA_GRACIA = 360;  // media hora; no se mira 
 const unsigned int ALTA_TRAS_DESC = 45;               // ni en los 45 min siguientes a un desescarche
 const float NEV_CAL = 4.0;                            // nevera 4 C por encima de su consigna 2 h: fallo "Nevera caliente"
 const unsigned int NEV_CAL_MIN = 120;
-const unsigned int POT_COMP_W = 110;                  // consumo medio con el compresor en marcha, en vatios
+const unsigned int POT_COMP_W = 110, POT_RES_W = 150; // consumo medio con el compresor en marcha y de la resistencia de desescarche, en vatios
 const byte USO_TOPE = 85;                             // % de compresor que avisa siempre
 const unsigned long PUERTA_PITA = 120000UL, PUERTA_LUZ = 300000UL, LCD_LUZ_T = 30000UL;   // primer pitido a los 2 min
 const byte NEV_FRIA_MIN = 30;                         // nevera bajo cero media hora: "Nevera <0C"
@@ -137,7 +138,7 @@ const unsigned int RELE_MIN = 20, MARCHA_MAX = 480;   // rele pegado: 20 min par
 // ---- EEPROM ----
 const unsigned int MAGIC = 0x4E35;
 const int EE_MAGIC = 0, EE_COMPMIN = 2, EE_NDESC = 4, EE_SETR = 6, EE_SETF = 7, EE_OFS = 8, EE_ALNIV = 11, EE_ALTEMP = 12,
-          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_HTOT = 22, EE_CTOT = 26, EE_NENC = 30, EE_USO = 32, EE_LOG = 64, EE_HIST = 864, EE_SUBIDA = 873, EE_SINRES = 874, EE_SINABRIR = 875, EE_PVISTA = 877, EE_HDESC = 878, EE_MAGIC2 = 880;   // historial: 3 fallos de 3 bytes (codigo y hora)
+          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_HTOT = 22, EE_CTOT = 26, EE_NENC = 30, EE_USO = 32, EE_LOG = 64, EE_HIST = 864, EE_SUBIDA = 873, EE_SINRES = 874, EE_SINABRIR = 875, EE_PVISTA = 877, EE_HDESC = 878, EE_MAGIC2 = 880, EE_RTOT = 882;   // historial: 3 fallos de 3 bytes (codigo y hora)
 const byte LOG_N = 100, USO_N = 30, HIST_N = 3;
 struct Reg { unsigned int seq; int8_t f, e, r; byte flags, marcha, mov; };   // 8 bytes
 
@@ -234,7 +235,7 @@ int8_t mnF[24], mxF[24], mnR[24], mxR[24];     // minimas y maximas por hora, en
 byte hIdx = 0;
 
 // Totales (se guardan cada hora) y fallos
-unsigned long hTot = 0, cTot = 0;              // horas de Arduino encendido y minutos de compresor, desde siempre
+unsigned long hTot = 0, cTot = 0, rTot = 0;    // horas de Arduino encendido y minutos de compresor y de resistencia, desde siempre
 unsigned int nEnc = 0;                         // veces que se ha encendido
 unsigned int errores = 0, ackMask = 0, nevMin = 0;     // ackMask: fallos ya confirmados con el boton
 byte nevFrioMin = 0;
@@ -454,6 +455,7 @@ void descTarea() {
         if (descCada > DESC_TOPE) descCada = DESC_TOPE;
         nDesc++; compMin = 0; horasDesc = 0; EEPROM.put(EE_HDESC, horasDesc);
         EEPROM.put(EE_COMPMIN, compMin); EEPROM.put(EE_NDESC, nDesc); EEPROM.put(EE_DESCCADA, descCada);
+        EEPROM.put(EE_RTOT, rTot);
         if (sinSondas) evt(F("desesc cortado: fallan las dos sondas del congelador"));
         Serial.print(F("EVT,")); Serial.print(millis() / 1000);
         Serial.print(porTemp ? F(",desesc fin temp ") : F(",desesc fin TIEMPO "));
@@ -739,6 +741,7 @@ void paroTarea() {                             // cada minuto
 void minutoTarea() {
   minutos++;
   paroTarea();
+  if (digitalRead(PIN_DESC)) rTot++;           // minutos de resistencia, para el consumo (se guardan al acabar el desescarche)
   if (fase == NORMAL && minDesc < 1000) minDesc++;
   if (compOn) {
     if (compMin < 60000U) compMin++; cTot++; if (marchaInt < 63) marchaInt++; compDia++;
@@ -1126,7 +1129,7 @@ void pintaInfo1() {                            // datos generales
 void pintaInfo2() {                            // datos del compresor
   char b[16];
   titulo(PSTR("COMPRESOR"));
-  unsigned long wh = cTot * POT_COMP_W / 60;
+  unsigned long wh = (cTot * POT_COMP_W + rTot * POT_RES_W) / 60;   // compresor + resistencia de desescarche
   snprintf_P(b, 15, PSTR("Horas %lu"), cTot / 60); texto(0, 10, b);
   snprintf_P(b, 15, PSTR("Uso %lu %%"), hTot ? cTot * 10 / (hTot * 6) : 0); texto(0, 18, b);
   snprintf_P(b, 15, PSTR("Gasto %lu kWh"), wh / 1000); texto(0, 26, b);
@@ -1212,6 +1215,7 @@ void cargaEeprom() {
   alNivel = EEPROM.read(EE_ALNIV); alTemp = (int8_t)EEPROM.read(EE_ALTEMP); alHoras = EEPROM.read(EE_ALHORAS);
   usoBase = EEPROM.read(EE_BASE); avisoRend = EEPROM.read(EE_AVISO) == 1; fracAb = EEPROM.read(EE_FRAC);
   EEPROM.get(EE_HTOT, hTot); EEPROM.get(EE_CTOT, cTot); EEPROM.get(EE_NENC, nEnc);
+  EEPROM.get(EE_RTOT, rTot); if (rTot > cTot) rTot = 0;           // celdas sin estrenar (0xFF) o datos reiniciados (cTot a cero): empieza de cero
   nEnc++; EEPROM.put(EE_NENC, nEnc);
   if (setR < 4 || setR > 9) setR = 8;
   if (setF < -22 || setF > -16) setF = -18;
