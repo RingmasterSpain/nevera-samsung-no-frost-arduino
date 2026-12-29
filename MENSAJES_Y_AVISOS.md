@@ -97,6 +97,7 @@ Los textos van sin acentos ni símbolo de grado porque la fuente de la pantalla 
 
 ## Pendiente de ajustar
 
+- Ajuste del intervalo de desescarche: acabar en menos de 36 minutos lo alarga 2 h (4 h si menos de 30), más de 46 lo acorta 1 h y el tope de 52 con el evaporador por debajo de +5 °C lo acorta 2 h. Son valores calculados el 24/12/2026 (sin hielo se estiman entre 20 y 40 minutos), a contrastar con la duración real de los desescarches.
 - Los umbrales de la carga (una hora más de lo habitual, 6 horas como mucho, 2 °C sobre la consigna para esperar), los +5 °C que separan "quedaba hielo" de "faltaba potencia" y el criterio de "Puerta congelador abierta" son estimaciones del 24/12/2026, sin datos reales.
 
 - El criterio de "Error resistencia desescarche" (subida del evaporador menor que la mitad de la habitual) está sin calibrar. Sin calor las sondas suben solas unos 0,4 °C por minuto al parar el ventilador (medido el 13/12/2026), así que en 52 minutos la subida natural puede acercarse a ese 50 %. Hay que revisarlo, junto con el ajuste automático del intervalo, con los primeros desescarches reales de la resistencia de 150 W.

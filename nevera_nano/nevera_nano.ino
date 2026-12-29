@@ -25,8 +25,8 @@
 //              media si esta algo alta (+1 a +2) y pide el congelador; cerrada si esta en consigna y el congelador
 //              sigue pidiendo. Por debajo de consigna-1 y en el desescarche, cerrada al momento.
 //              Sin sonda de nevera, repite el % de apertura aprendido. Si pasa dos dias sin moverse, da una vuelta.
-//   Desescarche adaptativo: cada 6 a 24 h de compresor segun lo que tarde el anterior (si tarda poco, 2 h mas cada
-//              vez, o 4 si casi nada), y como mucho cada 3 dias de reloj. Antes, preenfriado: congelador
+//   Desescarche adaptativo: cada 6 a 24 h de compresor segun lo que tarde el anterior (menos de 36 min, 2 h mas cada
+//              vez, o 4 si menos de 30; mas de 46 min, 1 h menos), y como mucho cada 3 dias de reloj. Antes, preenfriado: congelador
 //              3 C por debajo de la consigna (90 min como mucho). Resistencia (150 W) hasta +15 C en cualquiera de las
 //              dos sondas del congelador o 52 min; luego 5 min de goteo.
 //              Si en dos seguidos el evaporador sube menos de la mitad de lo habitual, modo SIN RESISTENCIA:
@@ -116,7 +116,12 @@ const float DESC_FIN_TEMP = 15.0;              // 15 C: la resistencia pasa junt
 const unsigned long DESC_PAUSA = 5000UL, DESC_MAX = 3120000UL, DESC_MAX_SIN_SENSOR = 1500000UL, GOTEO = 300000UL;
 const float PRE_DELTA = 3.0;                    // preenfriado: antes de desescarchar, congelador 3 C por debajo de la consigna
 const unsigned long PRE_MAX = 5400000UL;       // ... o como mucho 90 min intentandolo
-const unsigned long DESC_LENTO = 2460000UL, DESC_RAPIDO = 1380000UL;   // mas de 41 min: mucho hielo; menos de 23: poco
+// Umbrales del ajuste (24/12/2026). Estimacion: con 150 W y sin hielo, de -22 a +15 C tarda entre 20 y 40 min (en la
+// prueba del 16/12, a temperatura ambiente, la sonda subia 1 a 2 C/min; dentro del congelador ademas pierde calor, y
+// +15 C queda cerca de donde se estabilizaria). Cada 100 g de escarcha suman unos 8 a 20 min. Los de antes (23 y 41,
+// el doble de los de la resistencia de 310 W) no dejaban alargar nunca el intervalo. Menos de 36 min: poco hielo;
+// menos de 30: casi nada; mas de 46: mucho.
+const unsigned long DESC_LENTO = 2760000UL, DESC_RAPIDO = 2160000UL, DESC_MUY_RAPIDO = 1800000UL;
 const float DESC_SIN_HIELO = 5.0;              // con hielo la sonda se queda cerca de 0 C: si acaba por tiempo ya por encima de +5, no quedaba
 // Carga (24/12/2026: 16 bebidas calientes llenaron el contador y adelantaron un desescarche que no hacia falta). El hielo
 // crece poco a poco; una marcha que de golpe dura 1 h mas de lo habitual es comida caliente, y sus minutos de mas no
@@ -480,7 +485,7 @@ void descTarea() {
         else if (mucho) descCada -= 120;                           // no llego a fundir todo: mucho hielo
         else if (!porTemp) ;                                       // tope de tiempo ya sin hielo: falta potencia, el intervalo no se toca
         else if (dur > DESC_LENTO) descCada -= 60;                 // tardo mucho: desescarchar antes
-        else if (dur < DESC_RAPIDO && compMin >= descCada) descCada += dur < DESC_RAPIDO / 2 ? 240 : 120;  // poco hielo: 2 h mas (4 si casi nada)
+        else if (dur < DESC_RAPIDO && compMin >= descCada) descCada += dur < DESC_MUY_RAPIDO ? 240 : 120;  // poco hielo: 2 h mas (4 si casi nada)
         if (descCada < DESC_MIN) descCada = DESC_MIN;
         if (descCada > DESC_TOPE) descCada = DESC_TOPE;
         nDesc++; compMin = 0; cargaMin = 0; horasDesc = 0; EEPROM.put(EE_HDESC, horasDesc);
