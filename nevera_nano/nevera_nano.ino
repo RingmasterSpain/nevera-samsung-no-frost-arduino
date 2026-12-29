@@ -25,8 +25,8 @@
 //              media si esta algo alta (+1 a +2) y pide el congelador; cerrada si esta en consigna y el congelador
 //              sigue pidiendo. Por debajo de consigna-1 y en el desescarche, cerrada al momento.
 //              Sin sonda de nevera, repite el % de apertura aprendido. Si pasa dos dias sin moverse, da una vuelta.
-//   Desescarche adaptativo: cada 6 a 24 h de compresor segun lo que tarde el anterior (menos de 36 min, 2 h mas cada
-//              vez, o 4 si menos de 30; mas de 46 min, 1 h menos), y como mucho cada 3 dias de reloj. Antes, preenfriado: congelador
+//   Desescarche adaptativo: cada 6 a 24 h de compresor segun lo que tarde el anterior (aprende lo que tarda sin hielo y
+//              mira lo que tarda de mas: si sobra margen hasta el tope, 2 o 4 h mas; si casi lo agota, 1 h menos), y como mucho cada 3 dias de reloj. Antes, preenfriado: congelador
 //              3 C por debajo de la consigna (90 min como mucho). Resistencia (150 W) hasta +15 C en cualquiera de las
 //              dos sondas del congelador o 52 min; luego 5 min de goteo.
 //              Si en dos seguidos el evaporador sube menos de la mitad de lo habitual, modo SIN RESISTENCIA:
@@ -116,12 +116,14 @@ const float DESC_FIN_TEMP = 15.0;              // 15 C: la resistencia pasa junt
 const unsigned long DESC_PAUSA = 5000UL, DESC_MAX = 3120000UL, DESC_MAX_SIN_SENSOR = 1500000UL, GOTEO = 300000UL;
 const float PRE_DELTA = 3.0;                    // preenfriado: antes de desescarchar, congelador 3 C por debajo de la consigna
 const unsigned long PRE_MAX = 5400000UL;       // ... o como mucho 90 min intentandolo
-// Umbrales del ajuste (24/12/2026). Estimacion: con 150 W y sin hielo, de -22 a +15 C tarda entre 20 y 40 min (en la
-// prueba del 16/12, a temperatura ambiente, la sonda subia 1 a 2 C/min; dentro del congelador ademas pierde calor, y
-// +15 C queda cerca de donde se estabilizaria). Cada 100 g de escarcha suman unos 8 a 20 min. Los de antes (23 y 41,
-// el doble de los de la resistencia de 310 W) no dejaban alargar nunca el intervalo. Menos de 36 min: poco hielo;
-// menos de 30: casi nada; mas de 46: mucho.
-const unsigned long DESC_LENTO = 2760000UL, DESC_RAPIDO = 2160000UL, DESC_MUY_RAPIDO = 1800000UL;
+// Ajuste del intervalo con referencia aprendida (24/12/2026). Lo que tarda un desescarche sin hielo no se puede calcular
+// bien (entre 20 y 40 min con 150 W: depende del contacto de la resistencia con las aletas), asi que se aprende: la
+// referencia es el desescarche mas corto visto que empezo en frio (evaporador a -18 C o menos) y acabo por temperatura.
+// Lo que tarde de mas es hielo, y se compara con el margen que queda hasta el tope de 52 min. Un poco de hielo hace
+// menos mal que un calentamiento de mas: mientras gaste menos de 5/8 del margen el intervalo se alarga 2 h (4 h si
+// gasta menos de 1/4), y solo se acorta 1 h si pasa de 7/8.
+const byte DESC_MAX_MIN = 52, BASE_MIN = 10;   // tope en minutos (DESC_MAX); una referencia menor no es creible
+const int8_t BASE_FRIO = -18;
 const float DESC_SIN_HIELO = 5.0;              // con hielo la sonda se queda cerca de 0 C: si acaba por tiempo ya por encima de +5, no quedaba
 // Carga (24/12/2026: 16 bebidas calientes llenaron el contador y adelantaron un desescarche que no hacia falta). El hielo
 // crece poco a poco; una marcha que de golpe dura 1 h mas de lo habitual es comida caliente, y sus minutos de mas no
@@ -156,7 +158,7 @@ const unsigned int RELE_MIN = 20, MARCHA_MAX = 480;   // rele pegado: 20 min par
 // ---- EEPROM ----
 const unsigned int MAGIC = 0x4E35;
 const int EE_MAGIC = 0, EE_COMPMIN = 2, EE_NDESC = 4, EE_SETR = 6, EE_SETF = 7, EE_OFS = 8, EE_ALNIV = 11, EE_ALTEMP = 12,
-          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_HTOT = 22, EE_CTOT = 26, EE_NENC = 30, EE_USO = 32, EE_LOG = 64, EE_HIST = 864, EE_SUBIDA = 873, EE_SINRES = 874, EE_SINABRIR = 875, EE_PVISTA = 877, EE_HDESC = 878, EE_MAGIC2 = 880, EE_RTOT = 882;   // historial: 3 fallos de 3 bytes (codigo y hora)
+          EE_ALHORAS = 13, EE_DESCCADA = 14, EE_DIAS = 16, EE_BASE = 18, EE_FRAC = 19, EE_USOHEAD = 20, EE_AVISO = 21, EE_HTOT = 22, EE_CTOT = 26, EE_NENC = 30, EE_USO = 32, EE_LOG = 64, EE_HIST = 864, EE_SUBIDA = 873, EE_SINRES = 874, EE_SINABRIR = 875, EE_PVISTA = 877, EE_HDESC = 878, EE_MAGIC2 = 880, EE_RTOT = 882, EE_DBASE = 886;   // historial: 3 fallos de 3 bytes (codigo y hora)
 const byte LOG_N = 100, USO_N = 30, HIST_N = 3;
 struct Reg { unsigned int seq; int8_t f, e, r; byte flags, marcha, mov; };   // 8 bytes
 
@@ -205,6 +207,7 @@ bool avisoDesc = false;
 // de hacer desescarches automaticos (no sirven y la nevera esta 52 min sin enfriar). Vuelve solo si un desescarche
 // forzado calienta, o a mano en el ajuste "Resistencia" o con la orden H 1.
 bool sinRes = false;
+byte descBase = 0;                             // minutos del desescarche sin hielo (0: aun sin aprender)
 byte nFallaRes = 0, subUsual = 0;              // desescarches fallidos seguidos; subida habitual del evaporador (grados)
 int8_t tIniDesc = -128;                        // evaporador al conectar la resistencia (-128: sin dato)
 void guardaRes() { EEPROM.update(EE_SINRES, sinRes ? 2 : nFallaRes); avisoDesc = sinRes || nFallaRes; }
@@ -483,9 +486,15 @@ void descTarea() {
         if (porTemp) hielo = false;
         if (fallo[1] || fallaRes) descCada = DESC_INI;             // sin sonda o sin calor: intervalo fijo
         else if (mucho) descCada -= 120;                           // no llego a fundir todo: mucho hielo
-        else if (!porTemp) ;                                       // tope de tiempo ya sin hielo: falta potencia, el intervalo no se toca
-        else if (dur > DESC_LENTO) descCada -= 60;                 // tardo mucho: desescarchar antes
-        else if (dur < DESC_RAPIDO && compMin >= descCada) descCada += dur < DESC_MUY_RAPIDO ? 240 : 120;  // poco hielo: 2 h mas (4 si casi nada)
+        else if (porTemp) {                                        // (tope de tiempo ya sin hielo: falta potencia, no se toca)
+          byte d = dur / 60000UL;
+          if (tIniDesc <= BASE_FRIO && tIniDesc != -128 && d >= BASE_MIN && (!descBase || d < descBase)) { descBase = d; EEPROM.update(EE_DBASE, d); }
+          if (descBase) {
+            byte h = d > descBase ? d - descBase : 0, mg = DESC_MAX_MIN - descBase;   // minutos de hielo y margen hasta el tope
+            if (h * 8 > mg * 7) descCada -= 60;                    // casi agota el margen: desescarchar antes
+            else if (h * 8 < mg * 5 && compMin >= descCada) descCada += h * 4 < mg ? 240 : 120;   // sobra margen: 2 h mas (4 si casi no habia hielo)
+          }
+        }
         if (descCada < DESC_MIN) descCada = DESC_MIN;
         if (descCada > DESC_TOPE) descCada = DESC_TOPE;
         nDesc++; compMin = 0; cargaMin = 0; horasDesc = 0; EEPROM.put(EE_HDESC, horasDesc);
@@ -541,7 +550,7 @@ void dampTarea() {
   if (dEst == D_BUSCA_PULSO) {
     if (reedEstable) vistoAlto = true;
     if (vistoAlto && !reedEstable) dampFin(true);
-    else if (millis() - tDamp > DAMP_TIMEOUT) { falloDamp = true; evt(F("FALLO compuerta: sin pulso del reed")); dampFin(false); }
+    else if (millis() - tDamp > DAMP_TIMEOUT) { falloDamp = true; dampFin(false); }
   } else if (dEst == D_TIEMPO) {
     if (millis() - tDamp >= durTiempo) dampFin(false);
   } else if ((!enObjetivo() || !posConocida || vueltaMant) && millis() - tDampFin > (falloDamp ? 300000UL : 2000UL)) {
@@ -711,7 +720,7 @@ void horaTarea() {
   if (alNivel) {
     if (alHoras) alHoras--;
     for (byte i = 0; i < sizeof(CORTE_REPITE); i++)
-      if (CORTE_HORAS - alHoras == pgm_read_byte(&CORTE_REPITE[i])) { zRest = 0; bip(6, 100, 400); evt(F("alarma de corte: pitido de recuerdo")); }
+      if (CORTE_HORAS - alHoras == pgm_read_byte(&CORTE_REPITE[i])) { zRest = 0; bip(6, 100, 400); evt(F("corte: recuerdo")); }
     if (!alHoras) { alNivel = 0; EEPROM.update(EE_ALNIV, 0); evt(F("alarma de corte caducada")); }
     EEPROM.update(EE_ALHORAS, alHoras);
   }
@@ -731,7 +740,7 @@ void diaTarea() {
   }
   if (onMin >= 120) { fracAb = (fracAb * 3 + (unsigned long)abMin * 100 / onMin) / 4; if (fracAb < 10) fracAb = 10; EEPROM.update(EE_FRAC, fracAb); }
   if (dias % 2 == 0) {
-    if (movDia == 0 && posConocida && dEst == D_QUIETO && objetivo == 0 && pos == 0) { vueltaMant = true; evt(F("compuerta: vuelta de mantenimiento")); }
+    if (movDia == 0 && posConocida && dEst == D_QUIETO && objetivo == 0 && pos == 0) { vueltaMant = true; evt(F("compuerta: mantenimiento")); }
     movDia = 0;
   }
   Serial.print(F("EVT,")); Serial.print(millis() / 1000); Serial.print(F(",dia ")); Serial.print(dias);
@@ -746,7 +755,7 @@ void paroTarea() {                             // cada minuto
   pMin = 0;                                    // cada 5 min de marcha seguida: muestra, y desde la tercera, juicio
   int e = temp[1] * 10, f = temp[0] * 10;
   if (pN >= 2 && e - pE[0] >= PARO_E && f - pF[0] >= PARO_F && e > pE[1] && f > pF[1]) {
-    evt(F("compresor parado: corte y reposo"));
+    evt(F("compresor parado"));
     setComp(false);                            // tras el reposo minimo (MIN_OFF) el control lo vuelve a arrancar
     if (paros == 1) { paros = 2; errores &= ~BIT(ER_NOENF); ackMask &= ~BIT(ER_NOENF); }   // entra como fallo nuevo: historial y pitidos
     else if (!paros) paros = 1;
@@ -934,7 +943,7 @@ void botonTarea() {                            // se llama cada 50 ms
       muyLargaHecha = true;
       setR = (int8_t)EEPROM.read(EE_SETR); setF = (int8_t)EEPROM.read(EE_SETF);   // se descarta el ajuste a medias
       pagina = P_MAIN;
-      if (fase == NORMAL) { descForzado = true; evt(F("desescarche forzado con el boton")); bip(3); }
+      if (fase == NORMAL) { descForzado = true; evt(F("desesc forzado")); bip(3); }
     }
   }
   else if (!p && pulsado) {
@@ -1090,7 +1099,7 @@ void pintaMinMax() {
   if (a <= c) { fMedio(x, a); fMedio(y, c); snprintf_P(b, 15, PSTR("Nev %s a %s"), x, y); texto(0, 8, b); }
   if (d <= e) { snprintf_P(b, 15, PSTR("Con %d a %d"), d >= 0 ? (d + 1) / 2 : (d - 1) / 2, e >= 0 ? (e + 1) / 2 : (e - 1) / 2); texto(0, 16, b); }   // redondeo, no truncado
   snprintf_P(b, 15, PSTR("Cons %d / %d"), (int)consR(), (int)consF()); texto(0, 24, b);
-  if (sinRes) strcpy_P(b, PSTR("Desc SIN resis")); else snprintf_P(b, 15, PSTR("Desc %um n%u"), descCada, nDesc);
+  if (sinRes) strcpy_P(b, PSTR("Desc SIN resis")); else snprintf_P(b, 15, PSTR("Desc %um b%u"), descCada, descBase);   // intervalo y referencia sin hielo, en minutos
   texto(0, 32, b);
   snprintf_P(b, 15, PSTR("Uso %u%% ant %u"), usoMedia(), usoBase); texto(0, 40, b);
 }
@@ -1203,6 +1212,7 @@ void serieTarea() {
   else if (c == 'E' || c == 'e') errPrueba = Serial.parseInt(); // pruebas: E mascara simula fallos, E 0 los quita
   else if (c == 'H' || c == 'h') {              // H 1 hay resistencia, H 0 modo sin resistencia
     sinRes = !Serial.parseInt(); nFallaRes = 0; guardaRes(); if (!sinRes) compMin = 0;
+    descBase = 0;                               // resistencia nueva o cambiada: la referencia se aprende otra vez
     evt(sinRes ? F("resistencia NO") : F("resistencia SI"));
   }
   else if (c == 'B' || c == 'b') luzFija = Serial.parseInt();   // pruebas: B 1 luz fija, B 0 normal
@@ -1262,6 +1272,7 @@ void cargaEeprom() {
   if (sinAbrir > 60000U) sinAbrir = 0;
   vacaciones = puertaVista && sinAbrir >= VAC_H;
   subUsual = EEPROM.read(EE_SUBIDA); if (subUsual > 60) subUsual = 0;
+  descBase = EEPROM.read(EE_DBASE); if (descBase > DESC_MAX_MIN) descBase = 0;   // celda sin estrenar (0xFF): sin referencia
   nFallaRes = EEPROM.read(EE_SINRES); if (nFallaRes > 2) nFallaRes = 0;
   sinRes = nFallaRes == 2; if (sinRes) nFallaRes = 0;
   avisoDesc = sinRes || nFallaRes;
@@ -1308,7 +1319,7 @@ void setup() {
   reedUlt = reedEstable = digitalRead(PIN_REED);
   tCompCambio = millis(); tDampFin = millis(); tLuzLcd = millis(); evalReset();
   pagina = P_INFO1; tUI = millis();            // pantallas de arranque
-  Serial.print(F("ARRANQUE nevera_nano v1.5, datos guardados: ")); Serial.println(logCnt);
+  Serial.print(F("ARRANQUE v1.5, datos: ")); Serial.println(logCnt);
   configSerie();
   wdt_enable(WDTO_2S);
 }
