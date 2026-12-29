@@ -1126,15 +1126,20 @@ void pintaInfo1() {                            // datos generales
   snprintf_P(b, 15, PSTR("Ahora %lu h"), minutos / 60); texto(0, 41, b);   // en 42 la ultima fila de puntos caia fuera de la pantalla (visto en la nevera el 17/12)
 }
 
+void kwh(PGM_P et, unsigned long d, byte y) {  // linea "etiqueta N.N kWh" a partir de decimas de kWh
+  char b[16];
+  snprintf_P(b, 15, PSTR("%S %lu.%lu kWh"), et, d / 10, d % 10); texto(0, y, b);
+}
+
 void pintaInfo2() {                            // datos del compresor
   char b[16];
   titulo(PSTR("COMPRESOR"));
   unsigned long wh = (cTot * POT_COMP_W + rTot * POT_RES_W) / 60;   // compresor + resistencia de desescarche
   snprintf_P(b, 15, PSTR("Horas %lu"), cTot / 60); texto(0, 10, b);
   snprintf_P(b, 15, PSTR("Uso %lu %%"), hTot ? cTot * 10 / (hTot * 6) : 0); texto(0, 18, b);
-  snprintf_P(b, 15, PSTR("Gasto %lu kWh"), wh / 1000); texto(0, 26, b);
-  unsigned long d10 = hTot >= 24 ? wh * 24 / hTot / 100 : 0;        // decimas de kWh al dia
-  snprintf_P(b, 15, PSTR("Dia %lu.%lu kWh"), d10 / 10, d10 % 10); texto(0, 34, b);
+  unsigned long d10 = wh / 100;                                     // decimas de kWh: con kWh enteros marcaba 0 las primeras 9 h de compresor
+  kwh(d10 < 1000 ? PSTR("Gasto") : PSTR("Tot"), d10, 26);           // de 100 kWh en adelante "Gasto" con decimal ya no cabe
+  kwh(PSTR("Dia"), hTot ? wh * 24 / hTot / 100 : 0, 34);            // al dia, estimado desde la primera hora
   snprintf_P(b, 15, PSTR("Desescarch %u"), nDesc); texto(0, 41, b);   // en 42 la ultima fila de puntos caia fuera de la pantalla (visto en la nevera el 17/12)
 }
 
