@@ -1,8 +1,114 @@
-# Resumen del proyecto: control de nevera Samsung con Arduino (híbrido)
+# Resumen del proyecto: nevera Samsung reparada con un Arduino
 
-Fecha del resumen: 12/12/2026, ampliado hasta el 17/12/2026. Pega este archivo al empezar una sesión nueva para darle el contexto.
+Actualizado el 29/12/2026. El proyecto explicado de un vistazo y, al final, el diario técnico completo de la reparación.
 
-## 1. La nevera
+- **A.** El proyecto en un minuto
+- **B.** Los pasos, en orden
+- **C.** Cómo queda montado
+- **D.** Qué hace el programa
+- **E.** Lecciones aprendidas
+- **F.** Pendiente
+- **Anexo.** Diario técnico completo (12 a 24/12/2026)
+
+---
+
+## A. El proyecto en un minuto
+
+Nevera combi no-frost Samsung **SR-L3916B**, de unos 17 años, que dejó de enfriar. Tenía **dos averías**: la placa de control cortaba y rearrancaba el compresor a destiempo, y la resistencia de desescarche estaba cortada. En vez de cambiar la placa entera se hizo un **híbrido**: de la original se aprovechan los relés, el driver y la fuente, y un **Arduino Nano** sustituye al microcontrolador. De paso, la nevera recupera el ajuste de temperatura, que no tenía, y gana pantalla, alarmas y un desescarche que se adapta.
+
+| Dato | Valor |
+|---|---|
+| Nevera | Samsung SR-L3916B (BOM SL39WJ2/XES), compresor DK4A1Q-L1U |
+| Placa | DA41-00022A, micro con etiqueta «COMBI SEMI» |
+| Control nuevo | Arduino Nano (RobotDyn, CH340) + pantalla Nokia 5110 + un botón + zumbador |
+| Resistencia nueva | Silicona flexible, 150 W y 4 m (la original era de 310 W) |
+| Tiempo | Del 12 al 17/12/2026 hasta tener el Nano instalado; protecciones el 22/12; ajustes hasta hoy |
+| Alternativa descartada | Placa nueva por 18,20 €, sin stock comprobado ni certeza de que fuera la misma variante |
+| Código | https://github.com/RingmasterSpain/nevera-samsung-no-frost-arduino (GPL-3.0) |
+| Entrada del blog | https://miqueridopinwino.blogspot.com/2026/12/reparacion-nevera-samsung-sr-l3916b-no.html |
+
+**Estado.** La nevera funciona con el Nano desde el 17/12. La última versión probada en ella es la del 22/12; los cambios del 23 al 26/12 están compilados y publicados, pero **sin probar todavía en la nevera**.
+
+## B. Los pasos, en orden
+
+1. **Síntomas.** No enfriaba, clics de relé cada medio minuto, el compresor se paraba a los 1-3 minutos, la luz interior se apagaba sola y algunos arranques acababan en zumbido y «clack» del protector. Desenchufada 10 minutos, volvía a ir un rato.
+2. **Lo típico primero.** Condensadores electrolíticos nuevos, soldaduras repasadas y reguladores 7812 y 7805 cambiados. No lo arregló.
+3. **La prueba decisiva.** Un puente entre COM1 y COMP, saltándose el relé del compresor: 15 minutos seguidos enfriando. El compresor y el ventilador estaban bien; **la culpable era la placa**.
+4. **La idea.** Conservar lo que funciona (relés, driver IC04, transformador y fuente) y sustituir solo al que manda.
+5. **Desconectar el micro sin cortar pistas.** IC04 desoldado y puesto en un zócalo con las patillas de entrada (1 a 7) dobladas hacia fuera; ahí se sueldan los cables del Arduino. La luz va por el transistor Q702, al que se le levanta la pata de la base.
+6. **Averiguar qué mueve cada cosa**, con el polímetro en continuidad y sin tensión: patilla 1 compuerta, 2 compresor y ventilador, 3 resistencia de desescarche.
+7. **Unos días con un Arduino Uno de pruebas** (desde el 13/12), con el portátil al lado leyendo los datos. Sirvió para comprobar la idea y descubrir lo que sigue.
+8. **Segunda avería.** Las sondas no subían en el primer desescarche. El medidor de enchufe lo delató: con el relé activado, 30 W en vez de los más de 300 esperables. La resistencia medía 4,6 MΩ (abierta); el fusible térmico estaba bien (1,1 Ω).
+9. **Cambio de la resistencia (16/12).** La original salió doblando sus patillas de aluminio y tirando con cuidado. La nueva va en zigzag por delante del evaporador y por la bandeja, sujeta con bridas y en serie con el fusible térmico. Prueba: de 15,2 a 20,3 °C en 4 min 47 s.
+10. **Compuerta medida a la vista (16/12).** El motor gira siempre en el mismo sentido y solo hay un pulso por vuelta, así que se midió qué apertura corresponde a cada segundo de motor. Antes se quedaba a medio cerrar.
+11. **Versión definitiva.** Nano con pantalla Nokia 5110, un botón y zumbador. Bootloader Optiboot grabado con un Mega 2560, para ganar memoria y evitar que se quede en bucle si salta el watchdog.
+12. **Montaje en la tira de mandos (17/12).** Ventana recortada en el hueco del antiguo botón de temperatura y todo fijado con cola caliente.
+13. **Problemas de verdad (20 y 21/12).** Reinicios al parar el compresor, la memoria borrada en uno de ellos y un «Enfriando» con el compresor parado.
+14. **Protecciones contra picos (22/12)** en los 5 V, el reed y la puerta, y versión del programa que no pierde los datos en un reinicio y detecta el compresor parado.
+15. **Afinado con el uso (23 y 24/12).** Una carga de 16 bebidas calientes provocó un desescarche innecesario: ahora el programa distingue una carga del hielo y aprende cuánto tarda un desescarche sin hielo. Pendiente de cargar.
+
+## C. Cómo queda montado
+
+| Pin del Nano | Va a |
+|---|---|
+| D2 | IC04 patilla 2: compresor y ventilador (relé RY72) |
+| D3 | IC04 patilla 3: resistencia de desescarche (RY71) |
+| D4 | IC04 patilla 1: motor de la compuerta (RY73) |
+| D5 | Base de Q702: luz interior (RY74) |
+| D6 / D7 | Zumbador / botón a masa |
+| D8, D9, D10, D11, D13 | Nokia 5110: CE, RST, DC, DIN, CLK (con resistencias en serie; la pantalla va a 3,3 V) |
+| A0 | Luz de fondo de la pantalla, con unos 380 Ω |
+| A1, A2, A3 | Sondas NTC 502AT de congelador, evaporador y nevera, cada una con 5 kΩ a 5 V |
+| A4 / A5 | Reed de la compuerta / interruptor de puerta |
+| 5V y GND | Salida del 7805 de la placa (al pin 5V, **no** a VIN) y masa de la placa |
+
+**Protecciones.** Entre 5V y GND del Nano: zener de 5,6 V 1 W, electrolítico de 330 µF 25 V y 100 nF. En el reed y la puerta: 4,7 kΩ a 5 V **en el lado del cable**, 1 kΩ en serie hacia la patilla y 100 nF de la patilla a masa. En esta nevera se montaron resistencias de 5 kΩ, que eran las disponibles, y funciona; los valores correctos son los del esquema.
+
+Esquemas: `Esquema_pines_Nano.svg`, `Esquema_protecciones_Nano.svg`, `Esquema_bootloader_Mega_Nano.svg`. (`Esquema_cableado_Arduino.svg` es el del Uno de pruebas: compuerta, luz y zumbador van a otros pines.)
+
+## D. Qué hace el programa
+
+- **Compresor:** según el congelador (consigna −18 °C, ±2) y también si la nevera se calienta (consigna 6 °C, ajustable de 4 a 9); siempre con 10 minutos mínimos de parada y de marcha. Es justo lo que no respetaba la placa averiada.
+- **Compuerta de aire:** cerrada, a medias o abierta. Se decide al arrancar el compresor y cada 15 minutos.
+- **Desescarche adaptativo:** cada 6 a 24 horas de compresor y como mucho cada 3 días. Antes enfría 3 °C de más; termina a +15 °C o por tiempo (45 minutos en la versión cargada, 52 en la nueva).
+- **Alarmas:** corte de luz largo (compara con la temperatura guardada antes del apagón), temperatura alta, sondas, compuerta, resistencia, compresor que no enfría y puerta abierta. Solo pitan los fallos graves, la puerta abierta y el corte de luz.
+- **Extras:** modo vacaciones a los 15 días sin abrir (nevera a 8 °C para ahorrar), mínimas y máximas de 24 h, historial de fallos, horas y consumo estimado.
+- **Un solo botón:** toque, pasar página; 1,5 s, confirmar fallo; 5 s, ajustar; 20 s, forzar un desescarche.
+
+Detalle de mensajes y sonidos en `MENSAJES_Y_AVISOS.md`; historia de versiones en `CHANGELOG.md`.
+
+## E. Lecciones aprendidas
+
+Sirven para cualquier otra nevera:
+
+1. **Comprueba el compresor antes de comprar nada.** El puente del relé separó «placa» de «compresor» en 15 minutos.
+2. **Puede haber más de una avería.** Con la placa resuelta, la nevera se habría llenado de hielo igualmente por la resistencia.
+3. **Un relé que hace clic no demuestra que la carga funcione.** Lo demostró un medidor de enchufe.
+4. **Copia lo que la placa original lleva en cada entrada.** Tenía 1 kΩ y 100 nF en las sondas y 4,7 kΩ en reed y puerta. Al saltarse el micro se quedaron fuera, y se echaron en falta.
+5. **Lo que funciona en la encimera puede fallar instalado.** Cables largos junto a los de 230 V y menos condensadores: empezaron los reinicios.
+6. **Las protecciones, antes de pegar nada.** Añadirlas con todo ya montado costó mucho más.
+7. **Usa la tabla de la sonda, no la fórmula genérica.** A −20 °C la fórmula marcaba unos 2 °C de más.
+8. **Mide las cosas a la vista cuando puedas.** El programa intentaba «aprender» las posiciones de la compuerta; mirarla y cronometrarla lo resolvió en un rato.
+9. **Ten cuidado con lo que el programa da por supuesto.** Contaba minutos de compresor como si fueran hielo, y unas cervezas calientes lo engañaron.
+
+---
+
+## F. Pendiente
+
+- Cargar y probar la versión del 26/12 (32 156 bytes, 99 % de la memoria; quedan 100 bytes).
+- Confirmar que los reinicios han desaparecido, mirando «Encendidos».
+- Ver la duración real de los desescarches. El 24/12 la pantalla marcaba «Desc 360m n4»: cuatro desescarches y el intervalo en el mínimo de 6 horas.
+- Comprobar que el programa nuevo aprende su referencia (la «b» de la página de datos deja de ser 0).
+- Mirar si queda hielo en la parte trasera de arriba del evaporador, la menos cubierta por la resistencia nueva.
+- Comprobar a la vista la posición media de la compuerta, que está estimada.
+
+---
+
+# Anexo. Diario técnico
+
+Notas tomadas durante la reparación, en orden y con lo que se sabía en cada momento. Lo que después cambió está marcado como **[Superado]**. Las referencias a «sección N» son a los apartados de este anexo.
+
+### 1. La nevera
 
 - Combi Samsung no-frost, unos 17 años.
 - Placa principal: **DA41-00022A**, micro con etiqueta "COMBI SEMI".
@@ -15,7 +121,7 @@ Fecha del resumen: 12/12/2026, ampliado hasta el 17/12/2026. Pega este archivo a
 - Otros modelos que montan esa placa según tiendas: SR-L3916A, SR-L3928B, RL39SBSW, RL36SBSW.
 - Le falta la placa de botones/luces ("PANEL PCB", conector CN50); funcionaba sin ella, sin regulación de temperatura.
 
-## 2. Diagnóstico
+### 2. Diagnóstico
 
 Síntomas: no enfriaba, clics de relés cada 30 s aprox., paradas del compresor a los 1-3 min, luz interior que se apaga sola a los 10-30 s de abrir la puerta, y arranques fallidos del compresor (zumbido y "clack" del protector).
 
@@ -35,13 +141,13 @@ Sin confirmar:
 - Hipótesis no verificada: entrada TEST/FAST del micro activada (tiempos acortados).
 - Hipótesis no verificada: los clics periódicos podrían ser el relé de la compuerta (damper) reintentando.
 
-## 3. Decisión tomada
+### 3. Decisión tomada
 
 Hacer un **híbrido**: conservar de la placa vieja la parte de relés y alimentación de 12 V, y sustituir el control por un Arduino.
 
 - Hay placa nueva DA41-00022A a 18,20 EUR (repuestossamsung.es, samsungparts.eu), sin stock comprobado y sin confirmar que sea la variante "SEMI". Se descartó de momento en favor del Arduino, que además recupera la regulación de temperatura.
 
-## 4. Cableado de la nevera (del diagrama DA68-00476C)
+### 4. Cableado de la nevera (del diagrama DA68-00476C)
 
 **CN71 (conector rojo, 230 V):**
 
@@ -68,7 +174,7 @@ Hacer un **híbrido**: conservar de la placa vieja la parte de relés y alimenta
 
 Sensores: NTC **502AT**, 5 kOhm a 25 °C (ref. DA32-10105B). Medido: 5,5 kOhm a temperatura ambiente. Curva supuesta B=3324 (aprox. 13,9 kOhm a 0 °C, 30-35 kOhm a -18 °C), pendiente de calibrar.
 
-## 5. Diseño del híbrido
+### 5. Diseño del híbrido
 
 **Se conserva de la placa vieja:** los 4 relés, el driver IC04, la alimentación de 12 V (transformador, diodos D101-D104, 7812), CN70, CN71, varistor VAR01 y supresor SP71.
 
@@ -96,19 +202,19 @@ Sensores: NTC **502AT**, 5 kOhm a 25 °C (ref. DA32-10105B). Medido: 5,5 kOhm a 
 
 Alimentación del Arduino: cargador 230 VAC a 5 V 2 A. CN30 pasa del mazo al Arduino, ya no a la placa vieja.
 
-## 6. Archivos generados
+### 6. Archivos generados
 
 - `nevera_test.ino`: programa de **prueba de cableado** (no es el control definitivo). **Compila sin errores para Arduino Uno** (12/12/2026, core arduino:avr 1.8.8, LiquidCrystal 1.0.7). La copia de trabajo está en `Dropbox/Arduino/nevera_test/` (cada proyecto Arduino va en su carpeta dentro de `Dropbox/Arduino`). Muestra las 3 temperaturas, puerta y reed; ARRIBA/ABAJO eligen relé, SELECT lo conmuta. Protecciones: compresor bloqueado 7 min tras arrancar el Arduino y tras cada parada; desescarche máx. 60 s; compuerta máx. 120 s. `R_PULLUP` puesto a 5000 (resistencias de 5 kOhm, 13/12/2026).
 - `Inventario_componentes.docx`: inventario de componentes por familias.
 
-## 7. Componentes disponibles relevantes
+### 7. Componentes disponibles relevantes
 
 - Arduino Uno, LCD Keypad Shield 16x2, zumbadores SFM-27, cargador 5 V 2 A, resistencias, portafusibles, bornas, caja.
 - Reguladores **L7812CV** y **L7805CV** para sustituir los MC7812CT y MC7805ACT de la placa (el 7805 es opcional en el híbrido).
 - Mini voltímetro digital de 3 cables (útil para vigilar los 12 V).
 - Reserva: módulos de relés de 5 V y 10 A (2 de 2 canales, 1 de 1 canal), Nano, OLED I2C, reloj Tiny RTC, condensador X2 KNB1560 0,22 uF.
 
-## 8. Pendientes, por orden
+### 8. Pendientes, por orden
 
 1. ~~Cambiar el 7812 y el 7805 por los L78xxCV.~~ Hecho; no resolvió el fallo.
 2. Localizar las entradas de IC04 de cada relé y anular el micro.
@@ -121,7 +227,9 @@ Alimentación del Arduino: cargador 230 VAC a 5 V 2 A. CN30 pasa del mazo al Ard
    - Qué hace la compuerta al activar su relé y cuándo cambia el reed.
 6. Escribir el programa definitivo.
 
-## 9. Lógica prevista del programa definitivo
+### 9. Lógica prevista del programa definitivo
+
+**[Superado]** Los valores actuales están en el apartado D y en la cabecera del programa.
 
 - **Frío:** compresor ON si congelador > -17 °C aprox., OFF si < -21 °C aprox. (valores típicos, a afinar).
 - **Protección:** mínimo 7-10 min de parada antes de rearrancar, también tras reinicio o corte de luz.
@@ -130,11 +238,11 @@ Alimentación del Arduino: cargador 230 VAC a 5 V 2 A. CN30 pasa del mazo al Ard
 - **Luz:** encendida con la puerta abierta. **Zumbador:** alarma de puerta abierta.
 - **Seguridad:** relés en reposo al arrancar o colgarse, watchdog, tiempo máximo de resistencia, modo de emergencia por tiempos si falla un sensor, conservar el fusible térmico de las resistencias.
 
-## 10. Seguridad
+### 10. Seguridad
 
 La zona de relés, CN71 y el pin rojo de CN70 están a 230 V. El lado de pistas de la placa queda con tensión al descubierto: montarla en su caja o sobre aislante, y desenchufar antes de tocar o soldar. Esperar 10 min antes de rearrancar el compresor tras una parada.
 
-## 11. Esquema encontrado (manual de servicio de la familia SR-L39)
+### 11. Esquema encontrado (manual de servicio de la familia SR-L39)
 
 Fuente: manual de servicio Samsung SRL3928B(A) / SRL3916B(A), apartado 12-2 "SEMI ELECTRONIC MODEL", página 46:
 https://www.manualslib.com/manual/1103038/Samsung-Srl3928b-A.html?page=46
@@ -160,7 +268,7 @@ Consecuencias para el híbrido:
 - Probable asignación de IC04 a comprobar por continuidad: patilla 2 = compresor, patilla 3 = desescarche, patilla 1 = compuerta (sin confirmar).
 - S1P2655A03: la hoja de datos de Samsung lo describe como 7 Darlington con resistencia de base en serie para TTL/CMOS a 5 V, igual que el ULN2003A; la serie A01-A05 calca la ULN2001-2005. Patillaje aún sin contrastar: comprobar que la 8 es masa y la 9 va a +12 V.
 
-## 12. Fotos de la placa (12/12/2026, carpeta `fotos_placa/`)
+### 12. Fotos de la placa (12/12/2026, carpeta `fotos_placa/`)
 
 Confirmado en las fotos:
 
@@ -188,7 +296,9 @@ Mediciones hechas por el usuario (12/12/2026, sin tensión, en continuidad):
 - Aislamiento: sin continuidad entre la masa (patilla 8) y CN70-1 / CN71. Confirmado.
 - En la prueba del 12/12 (parada a los 5 s) el puente COMP-COM1 **estaba quitado**: fue la placa la que paró el motor. El diagnóstico se mantiene.
 
-## 13. Cableado definitivo Arduino - placa
+### 13. Cableado definitivo Arduino - placa
+
+**[Superado]** Es el del Uno de pruebas. En el Nano la compuerta va a D4, la luz a D5 y el zumbador a D6 (apartado C).
 
 | Arduino | Va a |
 |---|---|
@@ -202,14 +312,14 @@ Las patillas 4-7 de IC04 también se doblan y quedan al aire. El resto (D13, A1-
 
 Esquema gráfico de este cableado: `Esquema_cableado_Arduino.svg` (se abre con el navegador). **Alimentación del Arduino (decisión del usuario, 13/12/2026): salida del 7805 de la placa al pin 5V del Arduino, sin cargador.** El cable de +5 V lleva un conector para desenchufarlo al programar por USB (el usuario programa siempre con la placa sin tensión). Pendiente de vigilar en la primera prueba: temperatura del 7805 (no lleva disipador) y estabilidad de los 5 V. Esto sustituye a la línea "Alimentación del Arduino: cargador" de la sección 5.
 
-## 14. Estado a 13/12/2026
+### 14. Estado a 13/12/2026
 
 - Montaje hecho: IC04 en zócalo con patillas 1-7 levantadas, base de Q702 levantada, resistencias de sensores de 5 kOhm (medidas: 5,04 / 5,05 / 5,01), Arduino alimentado de momento por USB con GND unido a la patilla 8 de IC04.
 - `nevera_test.ino` cargado en el Uno (COM7). Añadidos: **modo banco** (arrancar con IZQUIERDA pulsado quita el bloqueo del compresor; B al final de la línea 1; solo con CN71 desenchufado) y descarte de la primera lectura al cambiar de sensor.
 - **Etapa 1 (sin cargas, CN71 desenchufado): superada según el usuario.** Los cuatro relés hacen clic con la orden del Arduino y los 12 V aguantan con los cuatro activados (valor no anotado). El relé que soltó "al cabo de un rato" era uno de los que el programa apaga por tiempo.
 - Pendiente: prueba de media hora con Luz y Comp en ON (no consta si se hizo) y etapa 2 con CN71 y CN30 conectados (sensores, puerta, compuerta/reed, compresor).
 
-## 15. Programa preliminar de control en marcha (13/12/2026)
+### 15. Programa preliminar de control en marcha (13/12/2026)
 
 - **`nevera_control.ino` v0.2** cargado en el Uno (copia de trabajo en `Dropbox/Arduino/nevera_control/`, copia en esta carpeta). Sustituye al de prueba para dejar la nevera funcionando sola.
 - Consignas fijas en el código: congelador -18 (marcha a -16, paro a -20), nevera 3 (abrir a 4, cerrar a 2); la nevera arranca el compresor por encima de 5. Mínimo 10 min parado y 10 min en marcha. **Los botones aún no cambian la temperatura** (pendiente para la siguiente versión; DERECHA muestra datos).
@@ -220,7 +330,7 @@ Esquema gráfico de este cableado: `Esquema_cableado_Arduino.svg` (se abre con e
 - Arduino alimentado por USB desde el ordenador. Sensores sin calibrar.
 - Primer arranque real: 11:19 compuerta localizada por pulso; 11:23 compresor ON. Lecturas de partida: F 0,9 / E 0,8 / R 14,3.
 
-## 16. Versión definitiva en preparación: Nano + Nokia 5110 (13/12/2026)
+### 16. Versión definitiva en preparación: Nano + Nokia 5110 (13/12/2026)
 
 - **Decisión del usuario:** la versión definitiva irá en el RobotDyn Nano que ya tiene cableado a una pantalla Nokia 5110 (PCD8544, 84×48), con **un solo botón**. Se descarta la OLED (se quema con imagen fija). Hay una segunda Nokia de repuesto. Inventario actualizado.
 - **Programa:** `Dropbox\Arduino\nevera_nano\nevera_nano.ino` (v1.0), copia en esta carpeta. Compila para `arduino:avr:nano:cpu=atmega328old` con la librería `Dropbox\Arduino\libraries\PCD8544_SPI` (22,9 kB de 30,7 kB; 1024 B de RAM). **Sin probar en la nevera**: el Uno sigue con `nevera_control` v0.2.
@@ -229,7 +339,7 @@ Esquema gráfico de este cableado: `Esquema_cableado_Arduino.svg` (se abre con e
 - **Pendiente antes de usarlo:** comprobar el cableado real Nokia–Nano contra los pines de la librería, el nivel que enciende la luz de fondo (`LCD_LUZ_ON`), tipo de zumbador, calibrar sondas, y prueba en banco con CN71 desenchufado.
 - **v1.1 (13/12/2026, a petición del usuario):** vuelta de mantenimiento de la compuerta cada 2 días sin moverse (no cada día); alarma de congelador > −10 °C a la media hora (no 2 h), sin contar el desescarche ni los 45 min siguientes; rendimiento comparado mes contra mes anterior (se adapta a verano/invierno), con tope absoluto del 85 % de compresor para no dejar pasar una degradación lenta.
 
-## 17. v0.3 en el Uno y primera prueba de desescarche (13/12/2026, 13:55)
+### 17. v0.3 en el Uno y primera prueba de desescarche (13/12/2026, 13:55)
 
 - **v0.3 cargada en el Uno** (copia en esta carpeta): órdenes por puerto serie `D` (desescarche forzado), `X` (cortarlo), `R n`, `F n` (consignas, se guardan en EEPROM 10/11), `?`. `registro_serie.ps1` envía al Arduino lo que se escriba en `orden.txt` (y borra el archivo), sin soltar el puerto.
 - **Salvaguardas añadidas al desescarche:** fin a +10 °C en cualquiera de las dos sondas del congelador; corte si a los 8 min ninguna ha subido 2 °C; corte si fallan las dos; tope de 25 min comprobado también en `loop()`.
@@ -238,7 +348,7 @@ Esquema gráfico de este cableado: `Esquema_cableado_Arduino.svg` (se abre con e
 - **Fallo de diseño a corregir (también en nevera_nano):** la comprobación "sube 2 °C" debe medirse desde el mínimo, no desde el arranque, porque la sonda A2 baja ~2,5 °C al pararse el ventilador.
 - **Reed:** vuelta completa por pulso medida en 12,2 s tras el reinicio (periodo 12 s). Correcto.
 
-## 18. Datos del manual de servicio y versiones preparadas (13/12/2026)
+### 18. Datos del manual de servicio y versiones preparadas (13/12/2026)
 
 - **Manual SR-L39 (ManualsLib, texto mal digitalizado):** resistencia de desescarche 310 W; desescarche cada 6 h 50 min a 19 h de compresor (4 h tras un corte de luz); solo calienta si el evaporador está por debajo de −5 °C; fin parece +12 °C (dudoso); ajustes normales nevera 4–4,5 °C, congelador −18 °C; error de compuerta si el reed no cambia en 1 min.
 - **Tabla de la sonda 502AT (pág. 24):** −35 68150 Ω, −30 52840, −25 41190, −20 32430, −15 25650, −10 20408, −5 16430, 0 13290, 4 11250, 12 8166, (25 5000 nominal), 44 2593. La curva B=3324 usada hasta la v0.3 marcaba de más: −20 real se leía −17,8; 0 real, +1,0; 4 real, +4,8.
@@ -246,22 +356,22 @@ Esquema gráfico de este cableado: `Esquema_cableado_Arduino.svg` (se abre con e
 - **nevera_control v0.4** preparada en Dropbox y compilada, **NO cargada** (el Uno sigue con v0.3 y la copia de esta carpeta es la v0.3): tabla del manual y comprobación de "no calienta" medida desde el mínimo. Al cargarla, las consignas pasan a ser temperaturas reales: la nevera trabajará unos 2 °C menos fría en el congelador que ahora.
 - **15:08 — v0.4 cargada en el Uno** (copia en esta carpeta actualizada). Desde aquí el registro da temperaturas reales según la tabla del manual; los datos anteriores a las 15:08 marcan unos 2 °C de más en el congelador y 0,8 °C de más en la nevera.
 
-## 19. Repositorio git local (13/12/2026)
+### 19. Repositorio git local (13/12/2026)
 
 - Repositorio creado en esta carpeta (rama `main`, sin remoto; **no publicado**). Un commit por versión, reconstruidas desde el historial de la sesión: nevera_test, nevera_control v0.1 a v0.4, nevera_nano v1.0 a v1.2. Cambios en `CHANGELOG.md`.
 - **Cambio de estructura:** los `.ino` ya no están sueltos en la raíz; van en `nevera_control/`, `nevera_nano/` y `nevera_test/` (formato de sketch de Arduino). La copia de trabajo sigue en `Dropbox\Arduino\<nombre>\`.
 - Ignorados: `registro_nevera.csv`, `orden.txt`, `Inventario_componentes.docx`.
 - Publicado en GitHub el 19/12/2026 con licencia GPL-3.0, sin datos personales en el historial.
 
-## 20. Resistencia de desescarche averiada y sustituida (13 a 16/12/2026)
+### 20. Resistencia de desescarche averiada y sustituida (13 a 16/12/2026)
 
-- **13/12:** con el relé de desescarche cerrado la nevera solo consumía 30 W. Con el panel del congelador quitado: la pieza del cable amarillo es una **sonda** (6,7 kΩ, baja al calentarse), el **fusible térmico está bien** (1,1 Ω) y la **resistencia original está abierta (4,6 MΩ)**. Va entretejida por delante y por detrás del evaporador: no se puede cambiar.
+- **13/12:** con el relé de desescarche cerrado la nevera solo consumía 30 W. Con el panel del congelador quitado: la pieza del cable amarillo es una **sonda** (6,7 kΩ, baja al calentarse), el **fusible térmico está bien** (1,1 Ω) y la **resistencia original está abierta (4,6 MΩ)**. Va entretejida por delante y por detrás del evaporador y al principio se dio por imposible de cambiar. **[Superado]** El 16/12 se sacó cortando sus cables, doblando con alicates las patillas de aluminio que la sujetaban y tirando de ella.
 - Mientras llegaba la nueva, el Uno (v0.5) funcionó sin desescarche automático.
-- **Resistencia nueva:** silicona flexible de **150 W** (4 m; la original era de 310 W), montada en zigzag bajo el evaporador (hueco de 25 × 7 cm) y subiendo por la cara delantera, en serie con el fusible térmico. Cubre un 60 % del evaporador; la parte trasera de arriba queda menos cubierta. Pasa junto al tubo donde va la sonda del evaporador, por eso el desescarche termina a **+15 °C** en lugar de +10 °C.
+- **Resistencia nueva:** silicona flexible de **150 W** (4 m; la original era de 310 W), montada en zigzag por la cara delantera del evaporador y por la bandeja de abajo (hueco de 25 × 7 cm), en serie con el fusible térmico. Cubre un 60 % del evaporador; la parte trasera de arriba queda menos cubierta. Pasa junto al tubo donde va la sonda del evaporador, por eso el desescarche termina a **+15 °C** en lugar de +10 °C.
 - **16/12, prueba:** 4 min 47 s de resistencia con el evaporador sin hielo: de 15,2 a 20,3 °C, al final unos 2 °C/min. Desescarche automático activado (`H 1`).
 - Pendiente: ver el primer desescarche real en el registro y, si se puede, mirar si queda hielo en la parte trasera de arriba. Si queda, mantener la resistencia unos minutos más tras llegar a +15 °C.
 
-## 21. Compuerta medida a la vista (16/12/2026)
+### 21. Compuerta medida a la vista (16/12/2026)
 
 El motor gira siempre en el mismo sentido; el reed da un pulso por vuelta (~13,4 s con paradas). Medido con el Uno en modo manual y el panel quitado:
 
@@ -279,12 +389,32 @@ El motor gira siempre en el mismo sentido; el reed da un pulso por vuelta (~13,4
 
 - El Uno (v0.6) usa cerrada en el pulso y abierta a 4300 ms. El Nano (v1.5) añade una posición media (~50 %, estimada) a 3300 ms o a 5800 ms, la que quede de camino.
 - La apertura se decide al arrancar el compresor y cada 15 minutos: abierta si la nevera está lejos de consigna, se calienta deprisa o solo ella pide frío; media si está algo alta y pide el congelador; cerrada si está en consigna y el congelador sigue pidiendo.
-- Con la compuerta abriendo del todo y la consigna antigua (3 °C) se llegaban a helar latas: la consigna de la nevera pasa a 8 °C por defecto (ajuste de 4 a 9 °C).
+- Con la compuerta abriendo del todo y la consigna antigua (3 °C) se llegaban a helar latas: la consigna de la nevera pasa a 8 °C por defecto (ajuste de 4 a 9 °C). **[Superado]** Desde el 26/12, 6 °C.
 
-## 22. Estado a 17/12/2026
+### 22. Estado a 17/12/2026
 
 - **En la nevera:** Uno con `nevera_control` v0.6 (compuerta medida, puerta y luz interior, desescarche automático con la resistencia de 150 W). El interruptor de puerta está provisionalmente suelto: el Uno cree que la puerta está abierta.
 - **Nano:** `nevera_nano` v1.5 cargada y probada en el banco. Novedades desde la v1.4: modo sin resistencia automático, preenfriado antes del desescarche, modo vacaciones, adelanto de frío tras abrir la puerta, compuerta de tres posiciones, nuevas pulsaciones del botón, consignas por defecto 8 °C / −18 °C y revisión del código (EEPROM cada 3 h, entre otras). Detalle en `CHANGELOG.md` y `MENSAJES_Y_AVISOS.md`.
 - **Bootloader:** los dos Nano llevan Optiboot grabado como Uno con un Mega 2560 (ArduinoISP); se cargan como "Arduino Uno". Memoria del programa: 94 %.
 - **17/12, tarde:** Nano instalado en la nevera y funcionando. Desescarche espaciado hasta 24 h de compresor y como mucho cada 3 días de reloj (pendiente de cargar en el Nano).
-- **Siguiente paso:** instalar el Nano en la nevera (el cableado cambia respecto al Uno: compuerta D4, luz D5, zumbador D6) con el PC conectado para seguir el primer ciclo y el primer desescarche, y ajustar con esos datos.
+
+### 23. Nano instalado, reinicios y protecciones (17 a 22/12/2026)
+
+- **17/12, tarde:** Nano instalado en la tira de mandos y funcionando.
+- **20/12:** cargada una versión nueva. Media hora después, al terminar de enfriar, dos pitidos y las pantallas de arranque: se había reiniciado.
+- **21/12:** nuevo reinicio al parar el compresor, esta vez con toda la EEPROM borrada. El mismo día, al cerrar la puerta, pitó y siguió marcando «Enfriando» con el compresor parado hasta el ciclo siguiente.
+- **Hipótesis:** picos al conmutar los relés, que entran por los 5 V y por los cables largos. Empezó al pasar del Uno al Nano. No está demostrado.
+- **Programa:** marca de la EEPROM duplicada y releída, detección de compresor parado con la salida activa y pitidos solo para fallos graves.
+- **22/12:** protecciones soldadas junto al Nano y programa cargado (31 698 bytes); los datos se conservaron. Con las dos resistencias de 5 kΩ seguidas en el lado de la patilla no detectaba ni puerta ni compuerta: la de 5 V tiene que ir en el lado del cable.
+- **23/12:** 10 horas sin reinicios ni pitidos sin motivo.
+- **Consumo estimado** con las primeras 63 horas (compresor al 50 %, 110 W supuestos): 1,3 kWh al día. Un modelo comercial de la misma familia, el RL39SBSW, declaraba 404 kWh al año (1,1 al día).
+
+### 24. Desescarche: carga, tiempos y referencia aprendida (23 y 24/12/2026)
+
+Todo compilado y guardado en el repositorio local; **sin cargar en el Nano**.
+
+- **23/12:** «Desescarche largo» pasa a mensaje informativo («Desescarche N horas»). El consumo suma la resistencia. Tope de 45 a 52 minutos (25 × 310 / 150). «Gasto» con un decimal y «Dia» desde la primera hora.
+- **24/12, el caso:** 8 botellas y 8 latas calientes, el compresor horas seguidas y un desescarche innecesario. El programa no mide el hielo, cuenta minutos de compresor; y cada desescarche que acababa por tiempo se tomaba por «mucho hielo» y acortaba el intervalo, que había bajado de 480 a 360 minutos.
+- **24/12, los cambios:** una marcha una hora más larga de lo habitual es «Carga» y no cuenta para el desescarche (6 h como mucho); si toca desescarche con la nevera caliente, espera; fallo nuevo «Puerta congelador abierta»; y el intervalo se ajusta comparando cada desescarche con el más corto visto, que se toma como «sin hielo». Criterio: un poco de hielo hace menos daño que un calentamiento innecesario.
+- **Estimación de tiempos:** entre 20 y 40 minutos sin hielo, de −22 a +15 °C, y de 8 a 20 más por cada 100 g de escarcha.
+- **26/12:** nevera a 6 °C por defecto (el valor en uso) y a 8 °C en modo vacaciones (antes 10). También sin cargar.

@@ -13,7 +13,7 @@ driver IC04 y la fuente de 12 V; el Arduino lee las sondas y manda los relés.
 | Carpeta o archivo | Qué es |
 |---|---|
 | `nevera_control/` | Control preliminar para **Arduino Uno + LCD Keypad Shield** (v0.6). Se usó durante las pruebas, hasta instalar el Nano. |
-| `nevera_nano/` | Versión definitiva para **Arduino Nano + pantalla Nokia 5110 + un botón** (v1.5). Probada en el banco; pendiente de instalar en la nevera. |
+| `nevera_nano/` | Versión definitiva para **Arduino Nano + pantalla Nokia 5110 + un botón** (v1.5). Es la que controla la nevera. |
 | `MENSAJES_Y_AVISOS.md` | Mensajes, alarmas, sonidos, botón y órdenes del puerto serie del Nano. |
 | `nevera_test/` | Programa de prueba de cableado (relés, sondas, reed, puerta). |
 | `registro_serie.ps1` | Guarda el puerto serie en un CSV y envía al Arduino las órdenes escritas en `orden.txt`. |
@@ -23,7 +23,7 @@ driver IC04 y la fuente de 12 V; el Arduino lee las sondas y manda los relés.
 | `Esquema_protecciones_Nano.svg` | Protecciones contra picos junto al Nano: alimentación de 5 V, reed, interruptor de puerta y salida de la luz. |
 | `Propuesta_pantallas.html` | Diseño de las pantallas (Nokia 5110 frente a OLED). |
 | `fotos_placa/` | Fotos de la placa y de las modificaciones. |
-| `RESUMEN_PROYECTO_NEVERA.md` | Diario técnico completo: diagnóstico, medidas, decisiones y pruebas. |
+| `RESUMEN_PROYECTO_NEVERA.md` | El proyecto en resumen (pasos, cableado, lecciones) y el diario técnico completo. |
 | `CHANGELOG.md` | Cambios entre versiones de los programas. |
 
 ## Compilar
@@ -37,15 +37,18 @@ Con `arduino-cli`, núcleo `arduino:avr`:
 
 Los dos Nano llevan Optiboot grabado con la configuración del Uno (17/12/2026), con un Mega 2560 como programador (ArduinoISP). Ocupa 0,5 kB, deja 32 256 bytes al programa y no se queda en bucle tras un reinicio del watchdog. Por eso se cargan eligiendo la placa "Arduino Uno". Conexiones en `Esquema_bootloader_Mega_Nano.svg`; por el conector ICSP: patillas 1, 2, 3, 4 y 6 a las mismas del Mega, y la 5 (reset) del Nano al pin D10 del Mega.
 
-## Estado (17/12/2026)
+## Estado (29/12/2026)
 
-- Durante las pruebas la nevera funcionó con el **Uno (v0.6)**: compuerta con posiciones medidas a la vista, interruptor de puerta con luz
-  interior y desescarche automático con la **resistencia nueva de 150 W** (silicona, bajo el evaporador), que se probó
-  el 16/12: el evaporador subió de 15 a 20 °C en menos de 5 minutos.
-- Queda ajustar con datos
-  reales los tiempos del desescarche, el criterio de resistencia averiada y la posición media de la compuerta.
+- El **Nano (v1.5)** está instalado en la nevera desde el 17/12/2026 y es el que la controla.
+- **Última versión probada en la nevera: la del 22/12** (commit `36a5e63`). Los cambios posteriores (23 al 26/12) compilan,
+  pero todavía no se han probado en la nevera: ajuste del desescarche con referencia aprendida, detección de cargas de
+  comida caliente, aviso «Puerta congelador abierta», consumo con la resistencia, nevera a 6 °C por defecto y a 8 °C en
+  modo vacaciones. Detalle en `CHANGELOG.md`.
+- Los reinicios al parar el compresor se atribuyen a picos de los relés; desde el 22/12 lleva las protecciones de
+  `Esquema_protecciones_Nano.svg`. Falta confirmar a largo plazo que han desaparecido.
+- Los tiempos del desescarche con la resistencia de 150 W y la posición media de la compuerta son estimaciones, pendientes
+  de ajustar con datos reales.
 - Las sondas usan la tabla 502AT del manual de servicio.
-- El **Nano (v1.5)** se instaló en la nevera el 17/12/2026 y es el que la controla desde entonces.
 
 ## Licencia
 
